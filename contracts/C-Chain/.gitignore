@@ -5,3 +5,7 @@ typechain-types/
 coverage/
 coverage.json
 .env
+
+# Local deployer key (never commit)
+deployer.key
+*.key

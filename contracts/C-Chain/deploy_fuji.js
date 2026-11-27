@@ -64,12 +64,23 @@ async function main() {
   const vaultArt = contracts['InvoiceVault.sol'].InvoiceVault;
   const marketArt = contracts['InvoiceMarketplace.sol'].InvoiceMarketplace;
 
-  const privateKey = process.env.PRIVATE_KEY;
+  // Key source: PRIVATE_KEY env var, else a local `deployer.key` file (gitignored).
+  let privateKey = process.env.PRIVATE_KEY;
   if (!privateKey) {
-    console.error('\nSet PRIVATE_KEY to a funded Fuji testnet key and re-run.');
-    console.error('Example: PRIVATE_KEY=0xabc... node deploy_fuji.js\n');
+    try {
+      privateKey = fs.readFileSync(path.join(__dirname, 'deployer.key'), 'utf8').trim();
+    } catch (e) {
+      /* no file — handled below */
+    }
+  }
+  if (!privateKey) {
+    console.error('\nNo deployer key found. Do one of these, then re-run `node deploy_fuji.js`:');
+    console.error('  • paste your funded Fuji key into contracts/C-Chain/deployer.key, OR');
+    console.error('  • set the PRIVATE_KEY environment variable.\n');
     process.exit(1);
   }
+  privateKey = privateKey.trim();
+  if (!privateKey.startsWith('0x')) privateKey = '0x' + privateKey;
 
   const provider = new ethers.JsonRpcProvider(RPC_URL);
   const wallet = new ethers.Wallet(privateKey, provider);

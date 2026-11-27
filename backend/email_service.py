@@ -14,6 +14,7 @@ Env:
 """
 from __future__ import annotations
 
+import logging
 import os
 import smtplib
 import ssl
@@ -67,9 +68,19 @@ def send_email(to: str, subject: str, body: str) -> bool:
 
 
 # ── Message templates ──────────────────────────────────────────────────────
+def _safe_send(to: str, subject: str, body: str) -> bool:
+    """Send, but never raise: a transient SMTP failure falls back to the in-app
+    token path instead of breaking registration / reset."""
+    try:
+        return send_email(to, subject, body)
+    except Exception as e:  # pragma: no cover - network dependent
+        logging.getLogger("veriflow").warning("Email send failed to %s: %s", to, type(e).__name__)
+        return False
+
+
 def send_verification(to: str, token: str) -> bool:
     link = f"{app_url()}/?verify={token}"
-    return send_email(
+    return _safe_send(
         to,
         "Verify your VeriFlow account",
         f"Welcome to VeriFlow.\n\nYour verification code is:\n\n    {token}\n\n"
@@ -79,7 +90,7 @@ def send_verification(to: str, token: str) -> bool:
 
 def send_password_reset(to: str, token: str) -> bool:
     link = f"{app_url()}/?reset={token}"
-    return send_email(
+    return _safe_send(
         to,
         "Reset your VeriFlow password",
         f"A password reset was requested for your VeriFlow account.\n\n"
