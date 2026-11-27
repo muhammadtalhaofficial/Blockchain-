@@ -7,4 +7,7 @@ python-multipart>=0.0.6
 pypdf>=5.0.0
 email-validator>=2.0.0
 # Optional: only needed when running against PostgreSQL (DATABASE_URL set).
+# psycopg is preferred; pg8000 is a pure-Python fallback used automatically when
+# psycopg's compiled driver can't load (e.g. blocked by an OS security policy).
 psycopg[binary]>=3.1; platform_python_implementation == "CPython"
+pg8000>=1.30
