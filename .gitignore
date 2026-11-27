@@ -1,0 +1,47 @@
+# ── Python ────────────────────────────────────────────────────────────────
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Backend local database + secrets (keep *.env.example)
+backend/veriflow.db
+backend/veriflow.db-wal
+backend/veriflow.db-shm
+.env
+*.env
+!*.env.example
+backend/.env
+
+# ── Node / Next.js / builds ────────────────────────────────────────────────
+node_modules/
+.next/
+out/
+build/
+frontend/.env*.local
+
+# ── Test artifacts ─────────────────────────────────────────────────────────
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+coverage/
+coverage.json
+
+# ── Hardhat / contracts ────────────────────────────────────────────────────
+artifacts/
+cache/
+typechain-types/
+
+# ── Editor / Claude local settings (launch.json is kept) ───────────────────
+.claude/settings.local.json
+
+# ── Downloaded tooling bundles (not project source) ────────────────────────
+*.skill
+
+# ── Logs / OS cruft ────────────────────────────────────────────────────────
+*.log
+.DS_Store
+Thumbs.db

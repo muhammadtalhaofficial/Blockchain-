@@ -1,0 +1,245 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import { Landmark, TrendingUp, Loader2, ExternalLink, CheckCircle, Sparkles, LogIn, Wallet } from 'lucide-react';
+import { readPool, depositLiquidity, withdrawLiquidity, canTransact, txUrl } from '../lib/vault';
+import { api } from '../lib/api';
+
+const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const avax = (n) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 3 })} AVAX`;
+
+export default function InvestorPool({ walletAddress, onRequireWallet, user, onRequireAuth }) {
+  const live = canTransact();           // vault deployed + wallet injected → on-chain AVAX
+  const ledger = !live && !!user;       // signed-in investor → real backend ledger (USD)
+  const unit = live ? 'AVAX' : 'USDC';
+
+  const [amount, setAmount] = useState(live ? '0.1' : '1000');
+  const [wAmount, setWAmount] = useState(live ? '0.05' : '500');
+  const [chain, setChain] = useState(null);     // on-chain figures
+  const [pool, setPool] = useState(null);       // backend pool snapshot
+  const [position, setPosition] = useState(null); // investor position
+  const [status, setStatus] = useState('idle');
+  const [txHash, setTxHash] = useState(null);
+  const [error, setError] = useState(null);
+  const [claiming, setClaiming] = useState(false);
+  const [claimRef, setClaimRef] = useState(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      if (live) {
+        const d = await readPool(walletAddress);
+        if (d) setChain(d);
+        return;
+      }
+      setPool(await api.poolStats());
+      if (user) setPosition(await api.poolPosition());
+    } catch {
+      /* keep last known */
+    }
+  }, [live, walletAddress, user]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const tiles = live
+    ? [
+        { label: 'Total Pool Liquidity', value: avax(chain?.totalPoolLiquidity) },
+        { label: 'Total Financed', value: avax(chain?.totalFinanced) },
+        { label: 'Your Deposited', value: avax(chain?.myBalance) },
+      ]
+    : [
+        { label: 'Total Liquidity', value: usd(pool?.tvl) },
+        { label: 'Capital Deployed', value: usd(pool?.deployed) },
+        { label: 'Pool APY', value: `${pool?.pool_apy ?? 0}%` },
+      ];
+
+  const run = async (kind, val) => {
+    setError(null);
+    setTxHash(null);
+    if (!(val > 0)) return;
+
+    // Guest: must sign in (or connect a wallet for on-chain).
+    if (live && !walletAddress) return onRequireWallet?.();
+    if (!live && !user) return onRequireAuth?.();
+
+    setStatus(`${kind}-pending`);
+    try {
+      if (live) {
+        const hash = kind === 'deposit' ? await depositLiquidity(val) : await withdrawLiquidity(val);
+        setTxHash(hash);
+      } else {
+        const res = kind === 'deposit' ? await api.poolDeposit(val) : await api.poolWithdraw(val);
+        setPool(res.pool);
+        setPosition(res.position);
+        setTxHash('ledger');
+      }
+      setStatus(`${kind}-success`);
+      if (live) refresh();
+    } catch (e) {
+      setError(e?.shortMessage || e?.message || 'Transaction failed');
+      setStatus('error');
+    }
+  };
+
+  const claim = async () => {
+    if (!position || !(position.accrued_yield > 0)) return;
+    setError(null);
+    setClaimRef(null);
+    setClaiming(true);
+    try {
+      const res = await api.poolClaim(position.accrued_yield);
+      setPosition(res.position);
+      setPool(await api.poolStats());
+      setClaimRef(res.ref);
+    } catch (e) {
+      setError(e?.message || 'Payout failed');
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const depositing = status === 'deposit-pending';
+  const withdrawing = status === 'withdraw-pending';
+
+  return (
+    <div className="glass-mono glass-mono-hover rounded-2xl p-7">
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <div className="flex items-center gap-2.5">
+          <Landmark size={20} strokeWidth={1.6} className="text-white" />
+          <h2 className="text-lg font-semibold tracking-tight text-white">USDC Liquidity &amp; Real-Yield Pool</h2>
+        </div>
+        <span className={`text-[11px] uppercase tracking-[0.15em] ${live ? 'text-emerald-400' : ledger ? 'text-emerald-400' : 'text-zinc-500'}`}>
+          {live ? 'Live Vault' : ledger ? 'Live Ledger' : 'Read-only'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        {tiles.map((t) => (
+          <div key={t.label} className="rounded-lg border border-white/10 bg-black/40 p-4">
+            <span className="text-[11px] uppercase tracking-[0.15em] text-zinc-500">{t.label}</span>
+            <h3 className="text-2xl font-semibold text-white mt-1.5 tabular-nums">{t.value}</h3>
+          </div>
+        ))}
+      </div>
+
+      {/* Investor position + accrued yield (backend ledger) */}
+      {ledger && position && (
+        <div className="mb-6 rounded-lg border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <Sparkles size={15} className="text-emerald-400" />
+            <h4 className="text-sm font-medium text-white m-0">Your Position</h4>
+          </div>
+          <div className="grid grid-cols-4 gap-4 text-center">
+            <div>
+              <div className="text-[11px] uppercase tracking-[0.12em] text-zinc-500">Deposited</div>
+              <div className="text-lg font-semibold text-white mt-1">{usd(position.deposited)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] uppercase tracking-[0.12em] text-zinc-500">Pool Share</div>
+              <div className="text-lg font-semibold text-white mt-1">{position.share_percent}%</div>
+            </div>
+            <div>
+              <div className="text-[11px] uppercase tracking-[0.12em] text-zinc-500">Claimable</div>
+              <div className="text-lg font-semibold text-emerald-300 mt-1">+{usd(position.accrued_yield)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] uppercase tracking-[0.12em] text-zinc-500">Paid Out</div>
+              <div className="text-lg font-semibold text-zinc-300 mt-1">{usd(position.yield_claimed)}</div>
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <span className="text-[12px] text-zinc-500">
+              Lifetime yield earned {usd(position.lifetime_yield)} · time-weighted distribution
+            </span>
+            <button
+              onClick={claim}
+              disabled={claiming || !(position.accrued_yield > 0)}
+              className="flex items-center gap-2 bg-emerald-500 text-black font-semibold text-[13px] px-4 py-2 rounded-md hover:bg-emerald-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              {claiming ? <Loader2 size={14} className="animate-spin" /> : <Wallet size={14} />}
+              {claiming ? 'Paying out' : `Claim payout`}
+            </button>
+          </div>
+          {claimRef && (
+            <div className="mt-3 flex items-center gap-2 text-[13px] text-emerald-300">
+              <CheckCircle size={14} /> Paid out to your account. Ref{' '}
+              <span className="font-mono text-emerald-200">{claimRef.slice(0, 14)}…</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="rounded-lg border border-white/10 bg-black/40 p-5">
+        <div className="flex items-center gap-2 mb-3">
+          <TrendingUp size={16} className="text-zinc-400" />
+          <h4 className="text-sm font-medium text-white m-0">Deposit &amp; Withdraw Liquidity ({unit})</h4>
+        </div>
+
+        <div className="flex gap-3">
+          <input
+            type="number"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            step={live ? '0.01' : '100'}
+            className="flex-1 px-3 py-2.5 bg-black/60 border border-white/10 rounded-md text-sm text-white focus:outline-none focus:border-white/40 transition-colors"
+          />
+          <button
+            onClick={() => run('deposit', parseFloat(amount))}
+            disabled={depositing}
+            className="bg-white text-black font-semibold text-sm px-6 py-2.5 rounded-md hover:bg-zinc-200 transition-colors whitespace-nowrap disabled:opacity-60 flex items-center gap-2"
+          >
+            {depositing ? (
+              <><Loader2 size={15} className="animate-spin" /> Confirming</>
+            ) : !live && !user ? (
+              <><LogIn size={14} /> Sign in</>
+            ) : live && !walletAddress ? (
+              'Connect'
+            ) : (
+              `Deposit ${unit}`
+            )}
+          </button>
+        </div>
+
+        <div className="flex gap-3 mt-3">
+          <input
+            type="number"
+            value={wAmount}
+            onChange={(e) => setWAmount(e.target.value)}
+            step={live ? '0.01' : '100'}
+            className="flex-1 px-3 py-2.5 bg-black/60 border border-white/10 rounded-md text-sm text-white focus:outline-none focus:border-white/40 transition-colors"
+          />
+          <button
+            onClick={() => run('withdraw', parseFloat(wAmount))}
+            disabled={withdrawing}
+            className="border border-white/20 text-white font-semibold text-sm px-6 py-2.5 rounded-md hover:bg-white/10 transition-colors whitespace-nowrap disabled:opacity-60 flex items-center gap-2"
+          >
+            {withdrawing ? <><Loader2 size={15} className="animate-spin" /> Confirming</> : `Withdraw ${unit}`}
+          </button>
+        </div>
+
+        {status.endsWith('-success') && txHash && txHash !== 'ledger' && (
+          <div className="mt-3 flex items-center gap-2 text-[13px] text-emerald-300">
+            <CheckCircle size={14} /> Confirmed on Fuji.{' '}
+            <a href={txUrl(txHash)} target="_blank" rel="noreferrer" className="underline hover:text-emerald-200 inline-flex items-center gap-0.5">
+              View transaction <ExternalLink size={12} />
+            </a>
+          </div>
+        )}
+        {status.endsWith('-success') && txHash === 'ledger' && (
+          <div className="mt-3 flex items-center gap-2 text-[13px] text-emerald-300">
+            <CheckCircle size={14} /> Pool updated.
+          </div>
+        )}
+        {status === 'error' && error && (
+          <p className="mt-3 text-[13px] text-zinc-300">{error}</p>
+        )}
+
+        {!live && !user && (
+          <p className="mt-3 text-[11px] leading-relaxed text-zinc-600">
+            Sign in as an investor to supply liquidity and earn a share of invoice-repayment yield.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

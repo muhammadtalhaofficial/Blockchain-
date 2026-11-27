@@ -1,0 +1,19 @@
+{
+  "name": "veriflow-contracts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VeriFlow C-Chain contracts — compile & deploy to Avalanche Fuji",
+  "scripts": {
+    "deploy": "node deploy_fuji.js",
+    "compile": "hardhat compile",
+    "test": "hardhat test"
+  },
+  "dependencies": {
+    "ethers": "^6.11.0",
+    "solc": "^0.8.26"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.30.0"
+  }
+}
