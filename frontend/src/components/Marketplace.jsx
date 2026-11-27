@@ -4,6 +4,8 @@ import {
   BarChart3, ArrowUp, ArrowDown, Check, Gavel,
 } from 'lucide-react';
 import { api, getUser } from '../lib/api';
+import { listToken, buyByHash, cancelByHash, canTradeOnchain } from '../lib/marketplace';
+import { txUrl } from '../lib/vault';
 
 const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const mask = (e) => (e ? e.replace(/(.{2}).*(@.*)/, '$1***$2') : '—');
@@ -111,6 +113,8 @@ export default function Marketplace({ user, onRequireAuth }) {
   const [bookFor, setBookFor] = useState(null); // invoice_hash of expanded order book
   const [book, setBook] = useState(null);
   const [bidPrice, setBidPrice] = useState('');
+  const [txHash, setTxHash] = useState(null);
+  const chain = canTradeOnchain(); // marketplace deployed + wallet → on-chain trades
   const me = (user || getUser())?.email;
 
   const refresh = useCallback(async () => {
@@ -148,45 +152,61 @@ export default function Marketplace({ user, onRequireAuth }) {
   const list = async () => {
     setError(null);
     setMsg(null);
+    setTxHash(null);
     if (!me) return onRequireAuth?.();
     if (!selected || !(parseFloat(price) > 0)) return;
     setBusy('list');
     try {
-      await api.marketList(selected, parseFloat(price));
-      setMsg('Token listed on the secondary market.');
+      if (chain) {
+        const h = await listToken(selected, parseFloat(price)); // on-chain
+        setTxHash(h);
+      }
+      await api.marketList(selected, parseFloat(price)); // ledger (keeps the UI in sync)
+      setMsg(chain ? 'Token listed on-chain.' : 'Token listed on the secondary market.');
       setSelected('');
       setPrice('');
       await refresh();
     } catch (e) {
-      setError(e?.message || 'Could not list token');
+      setError(e?.shortMessage || e?.message || 'Could not list token');
     } finally {
       setBusy(null);
     }
   };
 
-  const buy = async (id) => {
+  const buy = async (l) => {
     setError(null);
     setMsg(null);
+    setTxHash(null);
     if (!me) return onRequireAuth?.();
-    setBusy(id);
+    setBusy(l.id);
     try {
-      const res = await api.marketBuy(id);
-      setMsg(`Acquired ${res.invoice_number} for ${usd(res.price)}. Settlement ${res.settlement_ref.slice(0, 12)}…`);
+      if (chain) {
+        const h = await buyByHash(l.invoice_hash); // on-chain settlement in AVAX
+        setTxHash(h);
+      }
+      const res = await api.marketBuy(l.id); // ledger mirror
+      setMsg(`Acquired ${res.invoice_number} for ${usd(res.price)}.`);
       await refresh();
     } catch (e) {
-      setError(e?.message || 'Purchase failed');
+      setError(e?.shortMessage || e?.message || 'Purchase failed');
     } finally {
       setBusy(null);
     }
   };
 
-  const cancel = async (id) => {
-    setBusy(id);
+  const cancel = async (l) => {
+    setBusy(l.id);
+    setError(null);
+    setTxHash(null);
     try {
-      await api.marketCancel(id);
+      if (chain) {
+        const h = await cancelByHash(l.invoice_hash);
+        setTxHash(h);
+      }
+      await api.marketCancel(l.id);
       await refresh();
     } catch (e) {
-      setError(e?.message || 'Could not cancel');
+      setError(e?.shortMessage || e?.message || 'Could not cancel');
     } finally {
       setBusy(null);
     }
@@ -263,7 +283,9 @@ export default function Marketplace({ user, onRequireAuth }) {
           <Store size={20} strokeWidth={1.6} className="text-white" />
           <h2 className="text-lg font-semibold tracking-tight text-white">Invoice-Token Secondary Market</h2>
         </div>
-        <span className="text-[11px] uppercase tracking-[0.15em] text-zinc-500">X-Chain · lockup enforced</span>
+        <span className={`text-[11px] uppercase tracking-[0.15em] ${chain ? 'text-emerald-400' : 'text-zinc-500'}`}>
+          {chain ? 'On-chain · Fuji' : 'X-Chain · lockup enforced'}
+        </span>
       </div>
 
       <p className="text-[13px] text-zinc-500 mb-6 leading-relaxed">
@@ -359,7 +381,7 @@ export default function Marketplace({ user, onRequireAuth }) {
                 )}
                 {own ? (
                   <button
-                    onClick={() => cancel(l.id)}
+                    onClick={() => cancel(l)}
                     disabled={busy === l.id}
                     className="w-full flex items-center justify-center gap-2 border border-white/20 text-white text-[13px] font-medium px-4 py-2 rounded-md hover:bg-white/10 transition-colors disabled:opacity-40"
                   >
@@ -367,7 +389,7 @@ export default function Marketplace({ user, onRequireAuth }) {
                   </button>
                 ) : (
                   <button
-                    onClick={() => buy(l.id)}
+                    onClick={() => buy(l)}
                     disabled={busy === l.id}
                     className="w-full flex items-center justify-center gap-2 bg-white text-black text-[13px] font-semibold px-4 py-2 rounded-md hover:bg-zinc-200 transition-colors disabled:opacity-40"
                   >
@@ -406,6 +428,11 @@ export default function Marketplace({ user, onRequireAuth }) {
       {msg && (
         <div className="mt-5 flex items-center gap-2 text-[13px] text-emerald-300">
           <CheckCircle size={14} /> {msg}
+          {txHash && (
+            <a href={txUrl(txHash)} target="_blank" rel="noreferrer" className="underline hover:text-emerald-200 inline-flex items-center gap-0.5">
+              View transaction <ArrowUp size={12} className="rotate-45" />
+            </a>
+          )}
         </div>
       )}
       {error && (

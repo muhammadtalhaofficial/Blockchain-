@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Banknote, Loader2, RefreshCw, Boxes, CheckCircle2, LogIn } from 'lucide-react';
+import { Banknote, Loader2, RefreshCw, Boxes, CheckCircle2, LogIn, ExternalLink } from 'lucide-react';
 import { api } from '../lib/api';
+import { fundInvoice as fundOnchain, repayInvoice as repayOnchain, canTransact, txUrl } from '../lib/vault';
 
 const STATUS_STYLE = {
   Registered: 'text-zinc-300 border-white/15',
@@ -15,6 +16,8 @@ export default function FinancingPanel({ user, onRequireAuth, reloadSignal = 0 }
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState(null);
+  const [txHash, setTxHash] = useState(null);
+  const live = canTransact(); // vault deployed + wallet → real on-chain fund/repay
 
   const refresh = useCallback(async () => {
     if (!user) return;
@@ -46,6 +49,38 @@ export default function FinancingPanel({ user, onRequireAuth, reloadSignal = 0 }
     }
   };
 
+  // Fund / repay: real on-chain transaction when a wallet is connected, then
+  // mirror the result into the ledger so the UI status stays in sync. Falls back
+  // to the ledger-only flow when no wallet/vault is available.
+  const fundRepay = async (inv, kind) => {
+    const hash = inv.invoice_hash;
+    setBusyId(`${hash}:${kind}`);
+    setError(null);
+    setTxHash(null);
+    try {
+      if (live) {
+        const h =
+          kind === 'fund'
+            ? await fundOnchain(hash)
+            : await repayOnchain(hash, inv.recommended_apy || 8.5);
+        setTxHash(h);
+        // Keep the backend ledger consistent with the on-chain state.
+        try {
+          await (kind === 'fund' ? api.fund(hash) : api.repay(hash));
+        } catch {
+          /* ledger already in sync or mirror not needed */
+        }
+      } else {
+        await (kind === 'fund' ? api.fund(hash) : api.repay(hash));
+      }
+      await refresh();
+    } catch (e) {
+      setError(e?.shortMessage || e?.message || 'Transaction failed');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   if (!user) {
     return (
       <div className="glass-mono rounded-2xl p-7 text-center">
@@ -65,6 +100,7 @@ export default function FinancingPanel({ user, onRequireAuth, reloadSignal = 0 }
         <div className="flex items-center gap-2.5">
           <Banknote size={20} strokeWidth={1.6} className="text-white" />
           <h2 className="text-lg font-semibold tracking-tight text-white">Your Invoice Financing</h2>
+          {live && <span className="text-[10px] uppercase tracking-[0.15em] text-emerald-400">On-chain</span>}
         </div>
         <button onClick={refresh} className="text-zinc-500 hover:text-white transition-colors" title="Refresh">
           <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
@@ -72,6 +108,14 @@ export default function FinancingPanel({ user, onRequireAuth, reloadSignal = 0 }
       </div>
 
       {error && <p className="mb-4 text-[12px] text-zinc-300 border border-white/15 rounded-md px-3 py-2">{error}</p>}
+      {txHash && (
+        <div className="mb-4 flex items-center gap-2 text-[12px] text-emerald-300">
+          <CheckCircle2 size={14} /> Confirmed on Fuji.{' '}
+          <a href={txUrl(txHash)} target="_blank" rel="noreferrer" className="underline hover:text-emerald-200 inline-flex items-center gap-0.5">
+            View transaction <ExternalLink size={12} />
+          </a>
+        </div>
+      )}
 
       {invoices.length === 0 ? (
         <p className="text-sm text-zinc-500 py-6 text-center">
@@ -106,7 +150,7 @@ export default function FinancingPanel({ user, onRequireAuth, reloadSignal = 0 }
                   <div className="flex items-center gap-2">
                     {inv.status === 'Registered' && (
                       <button
-                        onClick={() => act(hash, api.fund, 'fund')}
+                        onClick={() => fundRepay(inv, 'fund')}
                         disabled={funding}
                         className="flex items-center gap-1.5 bg-white text-black text-[13px] font-semibold px-3.5 py-2 rounded-md hover:bg-zinc-200 disabled:opacity-60 transition-colors"
                       >
@@ -115,7 +159,7 @@ export default function FinancingPanel({ user, onRequireAuth, reloadSignal = 0 }
                     )}
                     {inv.status === 'Funded' && (
                       <button
-                        onClick={() => act(hash, api.repay, 'repay')}
+                        onClick={() => fundRepay(inv, 'repay')}
                         disabled={repaying}
                         className="flex items-center gap-1.5 border border-white/20 text-white text-[13px] font-semibold px-3.5 py-2 rounded-md hover:bg-white/10 disabled:opacity-60 transition-all"
                       >

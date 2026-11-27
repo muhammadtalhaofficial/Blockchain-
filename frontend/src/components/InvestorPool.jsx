@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Landmark, TrendingUp, Loader2, ExternalLink, CheckCircle, Sparkles, LogIn, Wallet } from 'lucide-react';
-import { readPool, depositLiquidity, withdrawLiquidity, canTransact, txUrl } from '../lib/vault';
+import { readPool, depositLiquidity, withdrawLiquidity, claimYield as claimYieldOnchain, canTransact, txUrl } from '../lib/vault';
 import { api } from '../lib/api';
 
 const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
@@ -81,9 +81,23 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
   };
 
   const claim = async () => {
-    if (!position || !(position.accrued_yield > 0)) return;
     setError(null);
     setClaimRef(null);
+    if (live) {
+      // Real on-chain payout: vault.claimYield() → the connected wallet.
+      setClaiming(true);
+      try {
+        const hash = await claimYieldOnchain();
+        setClaimRef(hash); // a 0x tx hash
+        await refresh();
+      } catch (e) {
+        setError(e?.shortMessage || e?.message || 'Claim failed');
+      } finally {
+        setClaiming(false);
+      }
+      return;
+    }
+    if (!position || !(position.accrued_yield > 0)) return;
     setClaiming(true);
     try {
       const res = await api.poolClaim(position.accrued_yield);
@@ -120,6 +134,35 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
           </div>
         ))}
       </div>
+
+      {/* On-chain accrued yield + real claim (live vault) */}
+      {live && chain && (
+        <div className="mb-6 rounded-lg border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Sparkles size={15} className="text-emerald-400" />
+              <span className="text-sm font-medium text-white">On-chain yield</span>
+              <span className="ml-2 text-emerald-300 font-semibold tabular-nums">{avax(chain.pendingYield)}</span>
+            </div>
+            <button
+              onClick={claim}
+              disabled={claiming || !(chain.pendingYield > 0)}
+              className="flex items-center gap-2 bg-emerald-500 text-black font-semibold text-[13px] px-4 py-2 rounded-md hover:bg-emerald-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              {claiming ? <Loader2 size={14} className="animate-spin" /> : <Wallet size={14} />}
+              {claiming ? 'Claiming' : 'Claim yield'}
+            </button>
+          </div>
+          {claimRef && claimRef.startsWith('0x') && (
+            <div className="mt-3 flex items-center gap-2 text-[13px] text-emerald-300">
+              <CheckCircle size={14} /> Claimed on Fuji.{' '}
+              <a href={txUrl(claimRef)} target="_blank" rel="noreferrer" className="underline hover:text-emerald-200 inline-flex items-center gap-0.5">
+                View transaction <ExternalLink size={12} />
+              </a>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Investor position + accrued yield (backend ledger) */}
       {ledger && position && (
