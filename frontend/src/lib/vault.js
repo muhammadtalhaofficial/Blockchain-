@@ -11,6 +11,9 @@ export const FUJI_CHAIN_ID = 43113;
 export const FUJI_CHAIN_HEX = '0xa869';
 export const RPC_URL = process.env.NEXT_PUBLIC_FUJI_RPC || 'https://api.avax-test.network/ext/bc/C/rpc';
 export const VAULT_ADDRESS = process.env.NEXT_PUBLIC_VAULT_ADDRESS || '';
+// Optional ERC-20 (USDC) vault — when set, the pool uses USDC instead of AVAX.
+export const USDC_VAULT_ADDRESS = process.env.NEXT_PUBLIC_USDC_VAULT_ADDRESS || '';
+export const USDC_ADDRESS = process.env.NEXT_PUBLIC_USDC_ADDRESS || '';
 export const EXPLORER = 'https://testnet.snowtrace.io';
 
 export const VAULT_ABI = [

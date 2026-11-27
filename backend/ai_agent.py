@@ -14,6 +14,7 @@ import secrets
 import time
 from typing import Any, Optional
 
+import credit_llm
 import pchain
 from credit import score_invoice
 from db import Database
@@ -97,6 +98,12 @@ class MultiAgentVeriFlowEngine:
         credit = score_invoice(
             self.db, amount=amount, due_days=due_days, client_name=client_name, issuer=issuer
         )
+        # Optional LLM underwriter refines the deterministic model when configured;
+        # on any failure it returns None and the heuristic result stands.
+        if credit_llm.is_configured():
+            llm = credit_llm.assess(amount, due_days, client_name, credit)
+            if llm:
+                credit = llm
         credit_grade = credit["grade"]
         score_points = credit["points"]
         apy = credit["recommended_apy"]

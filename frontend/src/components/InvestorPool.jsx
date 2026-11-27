@@ -1,18 +1,24 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Landmark, TrendingUp, Loader2, ExternalLink, CheckCircle, Sparkles, LogIn, Wallet } from 'lucide-react';
 import { readPool, depositLiquidity, withdrawLiquidity, claimYield as claimYieldOnchain, canTransact, txUrl } from '../lib/vault';
+import {
+  readPoolUsdc, depositUsdc, withdrawUsdc, claimYieldUsdc, mintTestUsdc, canTransactUsdc,
+} from '../lib/usdcVault';
 import { api } from '../lib/api';
 
 const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const avax = (n) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 3 })} AVAX`;
 
 export default function InvestorPool({ walletAddress, onRequireWallet, user, onRequireAuth }) {
-  const live = canTransact();           // vault deployed + wallet injected → on-chain AVAX
-  const ledger = !live && !!user;       // signed-in investor → real backend ledger (USD)
-  const unit = live ? 'AVAX' : 'USDC';
+  const usdc = canTransactUsdc();        // USDC vault deployed + wallet → on-chain ERC-20
+  const live = !usdc && canTransact();   // native AVAX vault + wallet → on-chain AVAX
+  const onchain = usdc || live;
+  const ledger = !onchain && !!user;     // signed-in investor → backend ledger (USD)
+  const unit = usdc ? 'USDC' : live ? 'AVAX' : 'USDC';
 
-  const [amount, setAmount] = useState(live ? '0.1' : '1000');
-  const [wAmount, setWAmount] = useState(live ? '0.05' : '500');
+  const [amount, setAmount] = useState(usdc ? '1000' : live ? '0.1' : '1000');
+  const [wAmount, setWAmount] = useState(usdc ? '500' : live ? '0.05' : '500');
+  const [minting, setMinting] = useState(false);
   const [chain, setChain] = useState(null);     // on-chain figures
   const [pool, setPool] = useState(null);       // backend pool snapshot
   const [position, setPosition] = useState(null); // investor position
@@ -24,6 +30,11 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
 
   const refresh = useCallback(async () => {
     try {
+      if (usdc) {
+        const d = await readPoolUsdc(walletAddress);
+        if (d) setChain(d);
+        return;
+      }
       if (live) {
         const d = await readPool(walletAddress);
         if (d) setChain(d);
@@ -34,17 +45,18 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
     } catch {
       /* keep last known */
     }
-  }, [live, walletAddress, user]);
+  }, [usdc, live, walletAddress, user]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  const tiles = live
+  const money = (n) => (usdc ? usd(n) : avax(n));
+  const tiles = onchain
     ? [
-        { label: 'Total Pool Liquidity', value: avax(chain?.totalPoolLiquidity) },
-        { label: 'Total Financed', value: avax(chain?.totalFinanced) },
-        { label: 'Your Deposited', value: avax(chain?.myBalance) },
+        { label: 'Total Pool Liquidity', value: money(chain?.totalPoolLiquidity) },
+        { label: 'Total Financed', value: money(chain?.totalFinanced) },
+        { label: 'Your Deposited', value: money(chain?.myBalance) },
       ]
     : [
         { label: 'Total Liquidity', value: usd(pool?.tvl) },
@@ -58,12 +70,15 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
     if (!(val > 0)) return;
 
     // Guest: must sign in (or connect a wallet for on-chain).
-    if (live && !walletAddress) return onRequireWallet?.();
-    if (!live && !user) return onRequireAuth?.();
+    if (onchain && !walletAddress) return onRequireWallet?.();
+    if (!onchain && !user) return onRequireAuth?.();
 
     setStatus(`${kind}-pending`);
     try {
-      if (live) {
+      if (usdc) {
+        const hash = kind === 'deposit' ? await depositUsdc(val) : await withdrawUsdc(val);
+        setTxHash(hash);
+      } else if (live) {
         const hash = kind === 'deposit' ? await depositLiquidity(val) : await withdrawLiquidity(val);
         setTxHash(hash);
       } else {
@@ -73,7 +88,7 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
         setTxHash('ledger');
       }
       setStatus(`${kind}-success`);
-      if (live) refresh();
+      if (onchain) refresh();
     } catch (e) {
       setError(e?.shortMessage || e?.message || 'Transaction failed');
       setStatus('error');
@@ -83,11 +98,11 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
   const claim = async () => {
     setError(null);
     setClaimRef(null);
-    if (live) {
+    if (onchain) {
       // Real on-chain payout: vault.claimYield() → the connected wallet.
       setClaiming(true);
       try {
-        const hash = await claimYieldOnchain();
+        const hash = usdc ? await claimYieldUsdc() : await claimYieldOnchain();
         setClaimRef(hash); // a 0x tx hash
         await refresh();
       } catch (e) {
@@ -111,6 +126,19 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
     }
   };
 
+  const mint = async () => {
+    setError(null);
+    setMinting(true);
+    try {
+      await mintTestUsdc(10000);
+      await refresh();
+    } catch (e) {
+      setError(e?.shortMessage || e?.message || 'Mint failed');
+    } finally {
+      setMinting(false);
+    }
+  };
+
   const depositing = status === 'deposit-pending';
   const withdrawing = status === 'withdraw-pending';
 
@@ -121,8 +149,8 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
           <Landmark size={20} strokeWidth={1.6} className="text-white" />
           <h2 className="text-lg font-semibold tracking-tight text-white">USDC Liquidity &amp; Real-Yield Pool</h2>
         </div>
-        <span className={`text-[11px] uppercase tracking-[0.15em] ${live ? 'text-emerald-400' : ledger ? 'text-emerald-400' : 'text-zinc-500'}`}>
-          {live ? 'Live Vault' : ledger ? 'Live Ledger' : 'Read-only'}
+        <span className={`text-[11px] uppercase tracking-[0.15em] ${onchain || ledger ? 'text-emerald-400' : 'text-zinc-500'}`}>
+          {usdc ? 'Live USDC Vault' : live ? 'Live Vault' : ledger ? 'Live Ledger' : 'Read-only'}
         </span>
       </div>
 
@@ -136,13 +164,13 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
       </div>
 
       {/* On-chain accrued yield + real claim (live vault) */}
-      {live && chain && (
+      {onchain && chain && (
         <div className="mb-6 rounded-lg border border-emerald-500/20 bg-emerald-500/[0.04] p-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Sparkles size={15} className="text-emerald-400" />
               <span className="text-sm font-medium text-white">On-chain yield</span>
-              <span className="ml-2 text-emerald-300 font-semibold tabular-nums">{avax(chain.pendingYield)}</span>
+              <span className="ml-2 text-emerald-300 font-semibold tabular-nums">{money(chain.pendingYield)}</span>
             </div>
             <button
               onClick={claim}
@@ -213,9 +241,21 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
       )}
 
       <div className="rounded-lg border border-white/10 bg-black/40 p-5">
-        <div className="flex items-center gap-2 mb-3">
-          <TrendingUp size={16} className="text-zinc-400" />
-          <h4 className="text-sm font-medium text-white m-0">Deposit &amp; Withdraw Liquidity ({unit})</h4>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <TrendingUp size={16} className="text-zinc-400" />
+            <h4 className="text-sm font-medium text-white m-0">Deposit &amp; Withdraw Liquidity ({unit})</h4>
+          </div>
+          {usdc && walletAddress && (
+            <button
+              onClick={mint}
+              disabled={minting}
+              className="flex items-center gap-1.5 text-[11px] text-emerald-300 hover:text-emerald-200 border border-emerald-500/30 rounded px-2 py-1 disabled:opacity-50"
+            >
+              {minting ? <Loader2 size={11} className="animate-spin" /> : null}
+              Get 10,000 test USDC{chain?.walletUsdc != null ? ` · bal ${usd(chain.walletUsdc)}` : ''}
+            </button>
+          )}
         </div>
 
         <div className="flex gap-3">
@@ -233,9 +273,9 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
           >
             {depositing ? (
               <><Loader2 size={15} className="animate-spin" /> Confirming</>
-            ) : !live && !user ? (
+            ) : !onchain && !user ? (
               <><LogIn size={14} /> Sign in</>
-            ) : live && !walletAddress ? (
+            ) : onchain && !walletAddress ? (
               'Connect'
             ) : (
               `Deposit ${unit}`
@@ -277,7 +317,7 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
           <p className="mt-3 text-[13px] text-zinc-300">{error}</p>
         )}
 
-        {!live && !user && (
+        {!onchain && !user && (
           <p className="mt-3 text-[11px] leading-relaxed text-zinc-600">
             Sign in as an investor to supply liquidity and earn a share of invoice-repayment yield.
           </p>

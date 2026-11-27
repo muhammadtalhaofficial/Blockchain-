@@ -45,6 +45,29 @@ cp .env.local.example .env.local      # if you haven't already
 npm run dev
 ```
 
+## Optional: deploy the USDC (ERC-20) stack
+
+The default vault uses **native AVAX**. For the real-stablecoin flow (deposits
+via `approve` + `transferFrom`), deploy the USDC stack — a test `MockUSDC` token,
+a fresh registry, and `InvoiceVaultUSDC`:
+
+```bash
+cd contracts/C-Chain
+npm test                       # 26 tests incl. the USDC vault
+node deploy_usdc.js            # reads deployer.key; mints 1,000,000 mUSDC to you
+```
+
+It prints:
+```
+NEXT_PUBLIC_REGISTRY_ADDRESS=0x...        # the USDC-stack registry
+NEXT_PUBLIC_USDC_ADDRESS=0x...            # the mUSDC token
+NEXT_PUBLIC_USDC_VAULT_ADDRESS=0x...      # the ERC-20 vault
+```
+Put these in `frontend/.env.local`; when `NEXT_PUBLIC_USDC_VAULT_ADDRESS` is set,
+the Investor Pool uses the USDC vault (approve → deposit) instead of native AVAX.
+
+---
+
 Open `http://localhost:3000` in a browser with your wallet extension and connect:
 - **Register on C-Chain** (Business Portal) sends a real `registerInvoice()` transaction.
 - The **Investor Pool** switches to **Live Vault** — deposits become real on-chain

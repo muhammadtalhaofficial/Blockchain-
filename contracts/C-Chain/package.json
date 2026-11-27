@@ -5,6 +5,7 @@
   "description": "VeriFlow C-Chain contracts — compile & deploy to Avalanche Fuji",
   "scripts": {
     "deploy": "node deploy_fuji.js",
+    "deploy:usdc": "node deploy_usdc.js",
     "compile": "hardhat compile",
     "test": "hardhat test"
   },
