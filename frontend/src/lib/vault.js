@@ -7,6 +7,7 @@
  */
 import { ethers } from 'ethers';
 import { getActiveProvider, hasActiveProvider } from './activeProvider';
+import { sendTx } from './sendTx';
 
 export const FUJI_CHAIN_ID = 43113;
 export const FUJI_CHAIN_HEX = '0xa869';
@@ -104,29 +105,29 @@ export async function readPool(userAddress) {
   };
 }
 
-// Explicit gas limit so ethers doesn't ask the wallet to estimate gas — some
-// wallets (Core) fail that step with "could not coalesce error".
-const GAS = { gasLimit: 400000n };
+// Encode a vault call once and submit it straight through the wallet.
+const iface = new ethers.Interface(VAULT_ABI);
+const toHex = (wei) => '0x' + BigInt(wei).toString(16);
 
 /** Deposit liquidity (AVAX). Returns the transaction hash. */
 export async function depositLiquidity(amount) {
   if (!isVaultConfigured()) throw new Error('Vault address not configured');
-  const c = await ensureFujiAnd();
-  return sent(await c.depositLiquidity({ value: ethers.parseEther(String(amount)), ...GAS }));
+  const data = iface.encodeFunctionData('depositLiquidity', []);
+  return sendTx({ to: VAULT_ADDRESS, data, value: toHex(ethers.parseEther(String(amount))) });
 }
 
 /** Withdraw previously-deposited liquidity (AVAX). Returns the transaction hash. */
 export async function withdrawLiquidity(amount) {
   if (!isVaultConfigured()) throw new Error('Vault address not configured');
-  const c = await ensureFujiAnd();
-  return sent(await c.withdrawLiquidity(ethers.parseEther(String(amount)), GAS));
+  const data = iface.encodeFunctionData('withdrawLiquidity', [ethers.parseEther(String(amount))]);
+  return sendTx({ to: VAULT_ADDRESS, data });
 }
 
 /** Claim accrued yield to the connected wallet (real on-chain payout). */
 export async function claimYield() {
   if (!isVaultConfigured()) throw new Error('Vault address not configured');
-  const c = await ensureFujiAnd();
-  return sent(await c.claimYield(GAS));
+  const data = iface.encodeFunctionData('claimYield', []);
+  return sendTx({ to: VAULT_ADDRESS, data });
 }
 
 /**
