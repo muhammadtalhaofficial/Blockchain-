@@ -391,7 +391,7 @@ export default function Home() {
             icon={<Link2 size={20} strokeWidth={1.5} />}
             tag="C-Chain"
             title="Contract Chain"
-            body="EVM vaults on Fuji Testnet manage USDC deposits, liquidity shares, loan distribution, and automated repayment triggers."
+            body="EVM vaults on Fuji Testnet manage AVAX deposits, liquidity shares, loan distribution, and automated repayment triggers."
           />
           <ChainCard
             icon={<Boxes size={20} strokeWidth={1.5} />}

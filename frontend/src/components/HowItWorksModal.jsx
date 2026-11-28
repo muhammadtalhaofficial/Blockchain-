@@ -7,7 +7,7 @@ const STEPS = [
   { n: 2, title: 'Fraud fingerprint', body: 'A SHA-256 hash of tax ID + invoice number + amount blocks any duplicate-financing attempt at the API and the contract.' },
   { n: 3, title: 'AI credit scoring', body: 'A deterministic model, refined by an LLM underwriter, grades the risk and sets the APY and loan-to-value.' },
   { n: 4, title: 'ZK-privacy masking', body: 'ZK-SNARK proofs mask tax IDs, margins, and client names before anything reaches the public ledger.' },
-  { n: 5, title: 'On-chain settlement', body: 'The verified invoice registers on Avalanche C-Chain; investors fund the vault with USDC.' },
+  { n: 5, title: 'On-chain settlement', body: 'The verified invoice registers on Avalanche C-Chain; investors fund the vault with AVAX.' },
   { n: 6, title: 'Repay & earn', body: 'The debtor repays on-chain; liquidity providers claim time-weighted yield automatically.' },
 ];
 

@@ -134,7 +134,7 @@ export default function InvoiceUpload({ onRegisterSuccess, walletAddress, onRequ
           <input value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} required className={field} />
         </div>
         <div>
-          <label className={label}>Invoice Amount (USDC)</label>
+          <label className={label}>Invoice Amount (AVAX)</label>
           <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required className={field} />
         </div>
         <div>
