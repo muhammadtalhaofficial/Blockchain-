@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import {
   Fingerprint, Boxes, EyeOff, Lock, ArrowDown,
-  Cpu, Link2, Layers, ArrowUpRight,
+  Cpu, Link2, Layers, ArrowUpRight, Compass,
 } from 'lucide-react';
 
 import Navbar from '../components/Navbar';
@@ -15,6 +15,7 @@ import Marketplace from '../components/Marketplace';
 import SubnetPanel from '../components/SubnetPanel';
 import AdminDashboard from '../components/AdminDashboard';
 import ZKPrivacyModal from '../components/ZKPrivacyModal';
+import HowItWorksModal from '../components/HowItWorksModal';
 import WalletModal from '../components/WalletModal';
 import AuthModal from '../components/AuthModal';
 import AccountModal from '../components/AccountModal';
@@ -38,6 +39,7 @@ export default function Home() {
   const [financeReload, setFinanceReload] = useState(0);
   const [activeTab, setActiveTab] = useState('business');
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [showHowItWorks, setShowHowItWorks] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [flash, setFlash] = useState(null); // { kind: 'ok'|'err', text }
   const [resetLinkToken, setResetLinkToken] = useState('');
@@ -271,6 +273,12 @@ export default function Home() {
             Enter App
           </button>
           <button
+            onClick={() => setShowHowItWorks(true)}
+            className="font-mono text-[12px] uppercase tracking-[0.14em] flex items-center gap-2 border border-white/25 text-white px-7 py-3 rounded-[6px] hover:bg-white/10 hover:border-white/40 transition-all"
+          >
+            <Compass size={14} /> How It Works
+          </button>
+          <button
             onClick={() => setShowPrivacy(true)}
             className="font-mono text-[12px] uppercase tracking-[0.14em] flex items-center gap-2 border border-white/25 text-white px-7 py-3 rounded-[6px] hover:bg-white/10 hover:border-white/40 transition-all"
           >
@@ -412,7 +420,7 @@ export default function Home() {
       {/* ───────────────────────── FOOTER ───────────────────────── */}
       <footer className="relative z-20 border-t border-white/10 bg-black/50 backdrop-blur-sm">
         <div className="max-w-7xl mx-auto px-6 py-16">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-10">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-10">
             {/* Brand */}
             <div className="col-span-2">
               <div className="flex items-center gap-2.5 mb-4">
@@ -444,14 +452,6 @@ export default function Home() {
                 { label: 'Snowtrace Explorer', href: 'https://testnet.snowtrace.io/', external: true },
               ]}
             />
-            <FooterCol
-              title="Community"
-              links={[
-                { label: 'X', href: 'https://x.com', external: true },
-                { label: 'Discord', href: 'https://discord.com', external: true },
-                { label: 'GitHub', href: 'https://github.com', external: true },
-              ]}
-            />
           </div>
 
           <div className="hairline my-10" />
@@ -468,6 +468,7 @@ export default function Home() {
       </footer>
 
       <ZKPrivacyModal isOpen={showPrivacy} onClose={() => setShowPrivacy(false)} />
+      <HowItWorksModal isOpen={showHowItWorks} onClose={() => setShowHowItWorks(false)} />
       <WalletModal
         isOpen={showWallet}
         onClose={() => setShowWallet(false)}
