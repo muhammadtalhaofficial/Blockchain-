@@ -36,9 +36,31 @@ const GRADE_TO_SCORE = { 'Grade A': 1, 'Grade B': 2, 'Grade C': 3, 'Grade D': 4 
  * The tax ID is hashed client-side (keccak256) so the raw value never goes on-chain.
  * Returns the transaction hash.
  */
+// Turn an EVM/ethers error into a clear, actionable message. ethers v6 often
+// surfaces reverts as the opaque "could not coalesce error" — we decode the real
+// cause (duplicate, bad input, rejection, gas) instead.
+function friendlyEvmError(e) {
+  const code = e?.code ?? e?.info?.error?.code;
+  const msg =
+    e?.reason ||
+    e?.shortMessage ||
+    e?.info?.error?.message ||
+    e?.data?.message ||
+    e?.message ||
+    '';
+  if (/already registered|duplicate/i.test(msg)) return 'This invoice is already registered on-chain — it’s a duplicate.';
+  if (/amount must be greater/i.test(msg)) return 'The invoice amount must be greater than zero.';
+  if (/credit score/i.test(msg)) return 'The credit grade isn’t valid for on-chain registration.';
+  if (code === 4001 || code === 'ACTION_REJECTED' || /user rejected|user denied/i.test(msg)) return 'You rejected the transaction in your wallet.';
+  if (/insufficient funds/i.test(msg)) return 'Not enough test AVAX for gas — get some from the Fuji faucet (core.app/tools/testnet-faucet).';
+  if (/could not coalesce|network|timeout|failed to fetch|missing revert data/i.test(msg))
+    return 'Couldn’t complete the transaction. Make sure your wallet is on Avalanche Fuji with some test AVAX, then try again.';
+  return msg || 'On-chain registration failed. Check your wallet is on Fuji with test AVAX and try again.';
+}
+
 export async function registerInvoice({ invoiceHash, taxId, amount, dueDays, grade }) {
-  if (!isRegistryConfigured()) throw new Error('Registry address not configured');
-  if (typeof window === 'undefined' || !window.ethereum) throw new Error('No wallet detected');
+  if (!isRegistryConfigured()) throw new Error('On-chain registry isn’t configured for this deployment.');
+  if (typeof window === 'undefined' || !window.ethereum) throw new Error('No wallet detected. Connect a wallet first.');
 
   const bp = new ethers.BrowserProvider(window.ethereum);
   const net = await bp.getNetwork();
@@ -46,21 +68,44 @@ export async function registerInvoice({ invoiceHash, taxId, amount, dueDays, gra
     try {
       await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: FUJI_CHAIN_HEX }] });
     } catch {
-      throw new Error('Switch your wallet to Avalanche Fuji Testnet');
+      throw new Error('Switch your wallet to Avalanche Fuji Testnet, then try again.');
     }
   }
 
   const signer = await bp.getSigner();
   const registry = new ethers.Contract(REGISTRY_ADDRESS, REGISTRY_ABI, signer);
 
-  const hash32 = invoiceHash.startsWith('0x') ? invoiceHash : `0x${invoiceHash}`;
+  const hash32 = invoiceHash?.startsWith('0x') ? invoiceHash : `0x${invoiceHash}`;
+  const amt = Math.round(Number(amount) || 0);
+  if (!(amt > 0)) throw new Error('The invoice amount must be greater than zero.');
   const taxIdHash = ethers.keccak256(ethers.toUtf8Bytes(taxId || 'anonymous'));
   const dueDate = Math.floor(Date.now() / 1000) + (Number(dueDays) || 30) * 86400;
   const score = GRADE_TO_SCORE[grade] || 1;
 
-  const tx = await registry.registerInvoice(hash32, taxIdHash, BigInt(Math.round(amount)), BigInt(dueDate), score);
-  const receipt = await tx.wait();
-  return receipt?.hash || tx.hash;
+  // Already on-chain? Surface it plainly instead of letting the contract revert.
+  try {
+    if (await registry.isInvoiceRegistered(hash32)) {
+      throw new Error('This invoice is already registered on-chain — it’s a duplicate.');
+    }
+  } catch (e) {
+    if (/already registered|duplicate/i.test(e?.message || '')) throw e;
+    // read failed for another reason — continue; the send will report it.
+  }
+
+  // Dry-run first so a revert gives a clean reason, not "could not coalesce error".
+  try {
+    await registry.registerInvoice.staticCall(hash32, taxIdHash, BigInt(amt), BigInt(dueDate), score);
+  } catch (e) {
+    throw new Error(friendlyEvmError(e));
+  }
+
+  try {
+    const tx = await registry.registerInvoice(hash32, taxIdHash, BigInt(amt), BigInt(dueDate), score);
+    const receipt = await tx.wait();
+    return receipt?.hash || tx.hash;
+  } catch (e) {
+    throw new Error(friendlyEvmError(e));
+  }
 }
 
 export { txUrl };
