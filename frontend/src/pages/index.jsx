@@ -23,6 +23,7 @@ import AccountModal from '../components/AccountModal';
 import { useMouseParallax } from '../hooks/useMouseParallax';
 import { api, getUser, clearSession, setSession } from '../lib/api';
 import { revoke } from '../lib/walletAuth';
+import { setActiveProvider } from '../lib/activeProvider';
 
 // r3f Canvas must only run in the browser.
 const CrystalScene = dynamic(() => import('../components/CrystalScene'), {
@@ -139,6 +140,8 @@ export default function Home() {
   const openWallet = () => setShowWallet(true);
   const handleConnected = (address, name, provider) => {
     walletProvider.current = provider || null;
+    // On-chain actions (register, deposit, …) use this exact provider.
+    setActiveProvider(provider || null);
     setWallet(address);
     setWalletName(name);
     setShowWallet(false);
@@ -148,6 +151,7 @@ export default function Home() {
     // next time (best-effort — the signature gate re-authenticates regardless).
     revoke(walletProvider.current);
     walletProvider.current = null;
+    setActiveProvider(null);
     setWallet(null);
     setWalletName(null);
     setShowWallet(false);
@@ -158,6 +162,7 @@ export default function Home() {
   const handleSwitch = () => {
     revoke(walletProvider.current);
     walletProvider.current = null;
+    setActiveProvider(null);
     setWallet(null);
     setWalletName(null);
     // modal stays open → WalletModal shows the wallet list again

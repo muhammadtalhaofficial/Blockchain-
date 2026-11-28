@@ -9,6 +9,7 @@ import { ethers } from 'ethers';
 import {
   FUJI_CHAIN_ID, FUJI_CHAIN_HEX, RPC_URL, USDC_VAULT_ADDRESS, USDC_ADDRESS, txUrl,
 } from './vault';
+import { getActiveProvider, hasActiveProvider } from './activeProvider';
 
 const DECIMALS = 6;
 const toUnits = (n) => ethers.parseUnits(String(n), DECIMALS);
@@ -40,7 +41,7 @@ export function isUsdcVaultConfigured() {
 }
 
 export function canTransactUsdc() {
-  return isUsdcVaultConfigured() && typeof window !== 'undefined' && !!window.ethereum;
+  return isUsdcVaultConfigured() && hasActiveProvider();
 }
 
 const readProvider = () => new ethers.JsonRpcProvider(RPC_URL);
@@ -50,12 +51,13 @@ const sent = async (tx) => {
 };
 
 async function signerContracts() {
-  if (!window.ethereum) throw new Error('No wallet detected');
-  const bp = new ethers.BrowserProvider(window.ethereum);
+  const eip1193 = getActiveProvider();
+  if (!eip1193) throw new Error('No wallet connected. Connect a wallet first.');
+  const bp = new ethers.BrowserProvider(eip1193);
   const net = await bp.getNetwork();
   if (Number(net.chainId) !== FUJI_CHAIN_ID) {
     try {
-      await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: FUJI_CHAIN_HEX }] });
+      await eip1193.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: FUJI_CHAIN_HEX }] });
     } catch {
       throw new Error('Switch your wallet to Avalanche Fuji Testnet');
     }

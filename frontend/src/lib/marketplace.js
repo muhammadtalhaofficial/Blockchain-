@@ -7,6 +7,7 @@
  */
 import { ethers } from 'ethers';
 import { RPC_URL, EXPLORER, ensureFujiAnd, txUrl } from './vault';
+import { hasActiveProvider } from './activeProvider';
 
 export const MARKETPLACE_ADDRESS = process.env.NEXT_PUBLIC_MARKETPLACE_ADDRESS || '';
 
@@ -28,9 +29,9 @@ export function isMarketplaceConfigured() {
   }
 }
 
-// True when a marketplace is deployed AND a wallet is available.
+// True when a marketplace is deployed AND a wallet is connected.
 export function canTradeOnchain() {
-  return isMarketplaceConfigured() && typeof window !== 'undefined' && !!window.ethereum;
+  return isMarketplaceConfigured() && hasActiveProvider();
 }
 
 const readProvider = () => new ethers.JsonRpcProvider(RPC_URL);

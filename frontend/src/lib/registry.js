@@ -7,6 +7,7 @@
  */
 import { ethers } from 'ethers';
 import { FUJI_CHAIN_ID, FUJI_CHAIN_HEX, txUrl } from './vault';
+import { getActiveProvider, hasActiveProvider } from './activeProvider';
 
 export const REGISTRY_ADDRESS = process.env.NEXT_PUBLIC_REGISTRY_ADDRESS || '';
 
@@ -23,9 +24,9 @@ export function isRegistryConfigured() {
   }
 }
 
-// True only when a real injected wallet exists AND a registry is deployed.
+// True when a registry is deployed AND a wallet is connected (injected or WC).
 export function canRegister() {
-  return isRegistryConfigured() && typeof window !== 'undefined' && !!window.ethereum;
+  return isRegistryConfigured() && hasActiveProvider();
 }
 
 const GRADE_TO_SCORE = { 'Grade A': 1, 'Grade B': 2, 'Grade C': 3, 'Grade D': 4 };
@@ -60,19 +61,30 @@ function friendlyEvmError(e) {
 
 export async function registerInvoice({ invoiceHash, taxId, amount, dueDays, grade }) {
   if (!isRegistryConfigured()) throw new Error('On-chain registry isn’t configured for this deployment.');
-  if (typeof window === 'undefined' || !window.ethereum) throw new Error('No wallet detected. Connect a wallet first.');
+  const eip1193 = getActiveProvider();
+  if (!eip1193) throw new Error('No wallet connected. Connect a wallet first, then register.');
 
-  const bp = new ethers.BrowserProvider(window.ethereum);
-  const net = await bp.getNetwork();
+  const bp = new ethers.BrowserProvider(eip1193);
+  let net;
+  try {
+    net = await bp.getNetwork();
+  } catch (e) {
+    throw new Error(friendlyEvmError(e));
+  }
   if (Number(net.chainId) !== FUJI_CHAIN_ID) {
     try {
-      await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: FUJI_CHAIN_HEX }] });
+      await eip1193.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: FUJI_CHAIN_HEX }] });
     } catch {
       throw new Error('Switch your wallet to Avalanche Fuji Testnet, then try again.');
     }
   }
 
-  const signer = await bp.getSigner();
+  let signer;
+  try {
+    signer = await bp.getSigner();
+  } catch (e) {
+    throw new Error(friendlyEvmError(e));
+  }
   const registry = new ethers.Contract(REGISTRY_ADDRESS, REGISTRY_ABI, signer);
 
   const hash32 = invoiceHash?.startsWith('0x') ? invoiceHash : `0x${invoiceHash}`;

@@ -6,6 +6,7 @@
  * (see .env.local.example) after deploying to enable real on-chain actions.
  */
 import { ethers } from 'ethers';
+import { getActiveProvider, hasActiveProvider } from './activeProvider';
 
 export const FUJI_CHAIN_ID = 43113;
 export const FUJI_CHAIN_HEX = '0xa869';
@@ -38,27 +39,30 @@ export function isVaultConfigured() {
   }
 }
 
-// True only when a real injected wallet exists AND a vault is deployed/configured.
+// True when a vault is deployed AND a wallet is connected (injected or WC).
 export function canTransact() {
-  return isVaultConfigured() && typeof window !== 'undefined' && !!window.ethereum;
+  return isVaultConfigured() && hasActiveProvider();
 }
 
 function readProvider() {
   return new ethers.JsonRpcProvider(RPC_URL);
 }
+// Use the wallet the user actually connected with, not a bare window.ethereum.
 function browserProvider() {
-  if (typeof window === 'undefined' || !window.ethereum) return null;
-  return new ethers.BrowserProvider(window.ethereum);
+  const eip1193 = getActiveProvider();
+  if (!eip1193) return null;
+  return new ethers.BrowserProvider(eip1193);
 }
 
 /** Ensure the wallet is on Fuji, then return a signer-bound vault contract. */
 export async function ensureFujiAnd(address = VAULT_ADDRESS, abi = VAULT_ABI) {
-  const bp = browserProvider();
-  if (!bp) throw new Error('No wallet detected');
+  const eip1193 = getActiveProvider();
+  if (!eip1193) throw new Error('No wallet connected. Connect a wallet first.');
+  const bp = new ethers.BrowserProvider(eip1193);
   const net = await bp.getNetwork();
   if (Number(net.chainId) !== FUJI_CHAIN_ID) {
     try {
-      await window.ethereum.request({
+      await eip1193.request({
         method: 'wallet_switchEthereumChain',
         params: [{ chainId: FUJI_CHAIN_HEX }],
       });
