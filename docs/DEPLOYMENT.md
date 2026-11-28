@@ -33,16 +33,27 @@ PostgreSQL to Render**. The repo already contains everything you need:
 
 ---
 
-## 2. Backend + Postgres → Render
+## 2. Backend → Render (free web service) + Neon Postgres
+
+Render's **managed Postgres needs a paid plan** (it asks for a card), so we host
+the database on **Neon** (free, no card) and run only the free web service on
+Render. First get a Neon connection string:
+
+- Go to **neon.tech** → your project → **Connection Details** → copy the
+  connection string (it already includes `?sslmode=require`). Use the **pooled**
+  host. It looks like `postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/veriflow?sslmode=require`.
+
+Then deploy the backend:
 
 1. Go to **render.com** → **New → Blueprint** → connect the same GitHub repo.
-   Render detects **`render.yaml`** and shows a Postgres database
-   (`veriflow-db`) plus a web service (`veriflow-backend`).
+   Render detects **`render.yaml`** and shows just the web service
+   (`veriflow-backend`) — **no database, so no card prompt**.
 2. It will prompt for the `sync: false` values — fill these in:
 
    | Key | Value |
    |-----|-------|
-   | `VERIFLOW_ORIGINS` | your Vercel URL from step 1, e.g. `https://veriflow-xxxx.vercel.app` |
+   | `VERIFLOW_DATABASE_URL` | your Neon connection string (leave blank to use SQLite, which resets on redeploy) |
+   | `VERIFLOW_ORIGINS` | your Vercel URL from step 1, e.g. `https://veriflow.vercel.app` |
    | `VERIFLOW_APP_URL` | the same Vercel URL (used in email links) |
    | `VERIFLOW_ADMINS` | your admin email, e.g. `you@example.com` |
    | `GROQ_API_KEY` | your Groq key (`gsk_…`) |
@@ -50,10 +61,9 @@ PostgreSQL to Render**. The repo already contains everything you need:
    | `VERIFLOW_SMTP_PASSWORD` | your Gmail **App Password** (16 chars) |
    | `VERIFLOW_SMTP_FROM` | `veriflowofficial@gmail.com` |
 
-   `VERIFLOW_SECRET` is generated automatically, and `VERIFLOW_DATABASE_URL` is
-   wired from the database — leave both alone.
-3. **Apply.** Render provisions Postgres, builds the service, creates the schema
-   on first boot, and serves it at e.g. `https://veriflow-backend.onrender.com`.
+   `VERIFLOW_SECRET` is generated automatically — leave it alone.
+3. **Apply.** Render builds the service, creates the schema on first boot
+   (on Neon), and serves it at e.g. `https://veriflow-backend.onrender.com`.
    Check `https://<backend>/health` returns `{"status":"ok", … "dialect":"postgres"}`.
 
 > **Free-tier note:** Render free web services sleep after ~15 min idle and
