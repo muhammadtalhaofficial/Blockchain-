@@ -7,6 +7,50 @@ turn verified business receivables into programmable financing opportunities.
 
 ---
 
+## 🚀 Live Demo
+
+| | URL |
+| :--- | :--- |
+| **App (frontend)** | https://veriflow-avax-chain.vercel.app |
+| **API (backend)** | https://veriflow-project-backend.vercel.app |
+| **Health check** | https://veriflow-project-backend.vercel.app/health |
+
+The app is live on **Vercel** (frontend + Python serverless backend) with a
+managed **Neon PostgreSQL** database, talking to the deployed **Avalanche Fuji**
+contracts. Connect a wallet on desktop (extension) or mobile (wallet app /
+WalletConnect), register an account (email verification included), and use the
+Investor Pool, Business Portal, Marketplace and live P-Chain subnet panel.
+
+---
+
+## Deployment at a glance
+
+- **Frontend** → Vercel (Next.js), env in the project's settings.
+- **Backend** → Vercel Python serverless (zero-config FastAPI), `VERIFLOW_DATABASE_URL` → Neon.
+- **Database** → Neon PostgreSQL (free tier, no card).
+- **Wallet** → browser extensions on desktop; direct app deep-links + **WalletConnect v2** on mobile (Core connects via WalletConnect).
+
+Full step-by-step: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+---
+
+## What's New
+
+* **Deployed & live** on Vercel + Neon Postgres (see Live Demo above).
+* **Mobile wallet support:** tapping MetaMask/Trust/Coinbase opens the app
+  directly; **WalletConnect v2** powers Core and the stay-in-browser flow
+  (`frontend/src/lib/walletconnect.js`). Set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`.
+* **Signature-gated wallet auth (SIWE-style):** connecting proves account
+  ownership with a gasless signature, re-asked after disconnect
+  (`frontend/src/lib/walletAuth.js`).
+* **Email-gated signup:** registration emails a code; login is blocked until the
+  email is verified; verify/reset links in the email work too.
+* **Cookie-backed session + response cache:** the login session survives storage
+  resets, and GET responses are de-duplicated/cached client-side (`frontend/src/lib/api.js`).
+* **Revenue model + "How It Works"** sections on the landing page, and an honest
+  **live P-Chain subnet** panel (real validators; performance = 85% uptime + 15%
+  stake weight, no fabricated "AI score").
+
 ## What's New in v5.2
 
 * **Live Fuji deployment:** the C-Chain contracts (registry, vault, marketplace)
@@ -100,7 +144,11 @@ is uploaded as a build artifact on each E2E run.
 
 ## Deployment & Production
 
+* **Deploy the app (Vercel + Neon):** [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
+  — frontend + serverless backend + managed Postgres, step by step. The backend
+  also ships a Render blueprint (`render.yaml`) and a Hugging Face Space
+  Dockerfile (`deploy/huggingface/`) as alternatives.
 * **Deploy contracts to Fuji:** [`contracts/DEPLOY.md`](contracts/DEPLOY.md).
-* **Harden & host the app:** [`PRODUCTION.md`](PRODUCTION.md) — config,
+* **Harden & configure:** [`PRODUCTION.md`](PRODUCTION.md) — config,
   CORS/rate limiting, Postgres migration, and the ops checklist.
 * **Architecture:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
