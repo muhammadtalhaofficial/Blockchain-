@@ -169,30 +169,42 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
         provider = window.ethereum || null;
       }
 
-      // Use WalletConnect when: the WalletConnect tile was tapped, OR we're on a
-      // phone with no injected wallet (the only way Core mobile connects, and it
-      // works for every other wallet too — the WC modal deep-links into the app).
-      const useWC = !provider && (w.wc || (isMobile() && !hasInjected()));
-      if (useWC) {
-        if (!isWalletConnectConfigured()) {
-          // No WC project id → fall back to opening the app directly.
-          if (isMobile() && !hasInjected()) {
-            const link = mobileDeepLink(w.id);
-            if (link) { setStep(`Opening ${w.name}…`); window.location.href = link; return; }
-            if (w.url) { setStep(`Opening ${w.name}…`); window.location.href = w.url; return; }
-          }
-          setError('WalletConnect isn’t configured yet. On a phone, open the page inside your wallet app’s browser.');
+      // No injected provider for this wallet — decide how to connect.
+      if (!provider) {
+        const onMobile = isMobile() && !hasInjected();
+        const link = onMobile ? mobileDeepLink(w.id) : null;
+
+        // 1. Mobile wallet with its OWN app deep link (MetaMask/Trust/Coinbase/
+        //    Rainbow) → open that app directly. No WalletConnect needed.
+        if (link) {
+          setStep(`Opening ${w.name}…`);
+          window.location.href = link;
           return;
         }
-        setStep('Opening WalletConnect — pick your wallet and approve…');
-        phase = 'walletconnect';
-        provider = await getWalletConnectProvider(); // opens the WC modal / deep-links the app
-      }
 
-      // Desktop with no extension and not WalletConnect.
-      if (!provider) {
-        setError(`${w.name} isn’t detected. Install its browser extension, then refresh this page.`);
-        return;
+        // 2. The WalletConnect tile, or a mobile wallet with no direct deep link
+        //    (Core, Bitget, …) → use WalletConnect when it's configured. Core
+        //    mobile can ONLY connect this way.
+        if (w.wc || onMobile) {
+          if (isWalletConnectConfigured()) {
+            setStep('Opening WalletConnect — choose your wallet and approve…');
+            phase = 'walletconnect';
+            provider = await getWalletConnectProvider();
+          } else {
+            setError(
+              onMobile
+                ? `${w.name} on mobile needs WalletConnect, which isn’t set up yet. For now use MetaMask, Trust or Coinbase — they open their app directly.`
+                : 'WalletConnect isn’t set up yet. Connect with a browser-extension wallet (Core, MetaMask…).',
+            );
+            return;
+          }
+        }
+
+        // 3. Desktop with no extension and not WalletConnect.
+        if (!provider) {
+          setError(`${w.name} isn’t detected. Install its browser extension, then refresh this page.`);
+          return;
+        }
       }
 
       setStep('Approve the connection in your wallet…');
