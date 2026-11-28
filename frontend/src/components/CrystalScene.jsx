@@ -258,10 +258,11 @@ function Starfield({ count = 150 }) {
 }
 
 export default function CrystalScene({ scrollProgress, mouse }) {
+  const compact = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
   return (
     // z-[1]: above the volumetric light (z-0), beneath all text/content (z-10+).
     <div className="fixed inset-0 pointer-events-none z-[1]">
-      <Canvas camera={{ position: [0, 0, 7], fov: 45 }} gl={{ antialias: true, alpha: true }} dpr={[1, 2]}>
+      <Canvas camera={{ position: [0, 0, 7], fov: 45 }} gl={{ antialias: !compact, alpha: true }} dpr={compact ? 1 : [1, 1.75]} frameloop={compact ? 'demand' : 'always'}>
         <ambientLight intensity={0.3} />
         <directionalLight position={[6, 9, 8]} intensity={1.1} color="#ffffff" />
         <directionalLight position={[-8, -4, -4]} intensity={0.35} color="#9ca3af" />
@@ -277,8 +278,8 @@ export default function CrystalScene({ scrollProgress, mouse }) {
 
         <Canopy />
         <Assembly scrollProgress={scrollProgress} mouse={mouse} />
-        <ParticleWave />
-        <Starfield count={160} />
+        {!compact && <ParticleWave />}
+        <Starfield count={compact ? 60 : 160} />
       </Canvas>
     </div>
   );

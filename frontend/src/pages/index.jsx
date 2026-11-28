@@ -198,11 +198,10 @@ export default function Home() {
       {flash && (
         <div className="fixed top-24 left-1/2 -translate-x-1/2 z-[1100] max-w-md w-[calc(100%-2rem)] px-2">
           <div
-            className={`rounded-lg border px-4 py-3 text-sm backdrop-blur-xl shadow-lg ${
-              flash.kind === 'ok'
+            className={`rounded-lg border px-4 py-3 text-sm backdrop-blur-xl shadow-lg ${flash.kind === 'ok'
                 ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
                 : 'border-rose-400/30 bg-rose-500/10 text-rose-200'
-            }`}
+              }`}
           >
             {flash.text}
           </div>
@@ -340,10 +339,10 @@ export default function Home() {
               body: 'A one-time fee on the invoice value when it is financed, charged to the business raising capital and deducted at funding.',
             },
             {
-              icon: <Coins size={22} strokeWidth={1.5} />,
-              pct: '0.5%',
-              title: 'Yield spread',
-              body: 'A thin slice of the interest paid at repayment. The rest flows straight to the liquidity providers who funded the vault.',
+              icon: <Cpu size={22} strokeWidth={1.5} />,
+              pct: '$99/mo',
+              title: 'API & verification fee',
+              body: 'A monthly subscription for businesses using VeriFlow\'s AI verification engine. Includes OCR, credit scoring, and fraud-detection API calls.',
             },
             {
               icon: <Repeat size={22} strokeWidth={1.5} />,
@@ -450,6 +449,7 @@ export default function Home() {
             <InvoiceUpload
               walletAddress={wallet}
               onRequireWallet={openWallet}
+              onRegisterSuccess={() => setFinanceReload((n) => n + 1)}
               onVerified={() => setFinanceReload((n) => n + 1)}
             />
             <FinancingPanel
@@ -649,9 +649,8 @@ function TabButton({ active, onClick, children }) {
   return (
     <button
       onClick={onClick}
-      className={`px-5 py-2 rounded-md text-sm font-medium transition-all ${
-        active ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
-      }`}
+      className={`px-5 py-2 rounded-md text-sm font-medium transition-all ${active ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+        }`}
     >
       {children}
     </button>

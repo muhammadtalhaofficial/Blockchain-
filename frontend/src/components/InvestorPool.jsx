@@ -27,8 +27,10 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
   const [error, setError] = useState(null);
   const [claiming, setClaiming] = useState(false);
   const [claimRef, setClaimRef] = useState(null);
+  const [loadError, setLoadError] = useState(null);
 
   const refresh = useCallback(async () => {
+    setLoadError(null);
     try {
       if (usdc) {
         const d = await readPoolUsdc(walletAddress);
@@ -42,8 +44,8 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
       }
       setPool(await api.poolStats());
       if (user) setPosition(await api.poolPosition());
-    } catch {
-      /* keep last known */
+    } catch (e) {
+      setLoadError(e?.message || 'Could not refresh vault data.');
     }
   }, [usdc, live, walletAddress, user]);
 
@@ -153,6 +155,13 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
           {usdc ? 'Live USDC Vault' : live ? 'Live Vault' : ledger ? 'Live Ledger' : 'Read-only'}
         </span>
       </div>
+
+      {loadError && (
+        <div className="mb-6 flex items-center justify-between gap-3 rounded-lg border border-amber-400/20 bg-amber-500/[0.04] px-4 py-3">
+          <p className="text-sm text-zinc-300 m-0">{loadError}</p>
+          <button onClick={refresh} className="shrink-0 text-sm text-white border border-white/15 rounded-md px-3 py-2">Retry</button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         {tiles.map((t) => (

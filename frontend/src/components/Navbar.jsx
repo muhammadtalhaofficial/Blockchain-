@@ -77,18 +77,18 @@ export default function Navbar({ walletAddress, walletName, onConnectWallet, use
             <button
               onClick={onAccount}
               title="Account & security"
-              className="hidden sm:flex items-center gap-2 rounded-full border border-white/15 bg-white/5 backdrop-blur-xl px-3.5 py-2.5 text-[13px] font-medium text-white hover:bg-white/10 transition-all"
+              className="flex items-center gap-2 rounded-full border border-white/15 bg-white/5 backdrop-blur-xl px-2.5 sm:px-3.5 py-2.5 text-[13px] font-medium text-white hover:bg-white/10 transition-all"
             >
               <span className="w-5 h-5 rounded-full bg-white text-black text-[11px] font-bold flex items-center justify-center">
                 {(user.name || user.email || '?').slice(0, 1).toUpperCase()}
               </span>
-              <span className="capitalize">{user.role}</span>
+              <span className="capitalize hidden sm:inline">{user.role}</span>
               {!user.email_verified && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" title="Email not verified" />}
             </button>
           ) : (
             <button
               onClick={onSignIn}
-              className="hidden sm:inline-flex rounded-full border border-white/15 bg-white/5 backdrop-blur-xl px-4 py-2.5 text-[13px] font-medium text-zinc-300 hover:text-white transition-all"
+              className="inline-flex rounded-full border border-white/15 bg-white/5 backdrop-blur-xl px-3 py-2.5 text-[13px] font-medium text-zinc-300 hover:text-white transition-all"
             >
               Sign in
             </button>

@@ -6,6 +6,7 @@ const avax = (n) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionD
 
 export default function SubnetPanel({ user, onRequireAuth }) {
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [name, setName] = useState('');
   const [stake, setStake] = useState('');
   const [busy, setBusy] = useState(false);
@@ -13,10 +14,11 @@ export default function SubnetPanel({ user, onRequireAuth }) {
   const me = (user || getUser())?.email;
 
   const refresh = useCallback(async () => {
+    setLoadError(null);
     try {
       setData(await api.subnet());
-    } catch {
-      /* ignore */
+    } catch (e) {
+      setLoadError(e?.message || 'Could not load subnet data.');
     }
   }, []);
 
@@ -42,8 +44,15 @@ export default function SubnetPanel({ user, onRequireAuth }) {
 
   if (!data) {
     return (
-      <div className="glass-mono rounded-2xl p-7 flex items-center gap-3 text-zinc-500">
-        <Loader2 size={16} className="animate-spin" /> Loading subnet…
+      <div className="glass-mono rounded-2xl p-7 flex items-center justify-between gap-3">
+        {loadError ? (
+          <>
+            <p className="text-sm text-zinc-400 m-0">{loadError}</p>
+            <button onClick={refresh} className="text-sm text-white border border-white/15 rounded-md px-3 py-2">Retry</button>
+          </>
+        ) : (
+          <span className="flex items-center gap-3 text-zinc-500"><Loader2 size={16} className="animate-spin" /> Loading subnet…</span>
+        )}
       </div>
     );
   }
@@ -87,7 +96,7 @@ export default function SubnetPanel({ user, onRequireAuth }) {
         </span>
       </div>
 
-      <div className="rounded-lg border border-white/10 overflow-hidden mb-6">
+      <div className="rounded-lg border border-white/10 overflow-x-auto mb-6">
         <table className="w-full text-left">
           <thead>
             <tr className="text-[11px] uppercase tracking-wide text-zinc-500 border-b border-white/10">

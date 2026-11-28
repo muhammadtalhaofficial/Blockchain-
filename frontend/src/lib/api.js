@@ -150,7 +150,7 @@ function friendlyMessage(detail, status) {
 }
 
 // The single network call (no cache/dedup logic here).
-async function fetchJson(path, { method, body, auth, form }) {
+async function fetchJson(path, { method, body, auth, form, timeout = 15000 }) {
   const headers = {};
   if (!form) headers['Content-Type'] = 'application/json';
   if (auth) {
@@ -159,17 +159,29 @@ async function fetchJson(path, { method, body, auth, form }) {
   }
 
   let res;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller
+    ? setTimeout(() => controller.abort(), timeout)
+    : null;
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method,
       headers,
       body: form ? body : body ? JSON.stringify(body) : undefined,
+      signal: controller?.signal,
     });
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      const e = new Error('The server took too long to respond. Please try again.');
+      e.code = 'TIMEOUT';
+      throw e;
+    }
     // Network error / server unreachable — fetch rejects before any response.
     const e = new Error('Can’t reach the server. Check your connection and try again.');
     e.code = 'NETWORK';
     throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   const data = await res.json().catch(() => null);
@@ -183,11 +195,17 @@ async function fetchJson(path, { method, body, auth, form }) {
 }
 
 async function req(path, opts = {}) {
-  const { method = 'GET', auth = false, noCache = false, ttl = DEFAULT_TTL_MS } = opts;
+  const {
+    method = 'GET',
+    auth = false,
+    noCache = false,
+    ttl = DEFAULT_TTL_MS,
+    timeout = 15000,
+  } = opts;
   const cacheable = method === 'GET' && !noCache;
 
   if (!cacheable) {
-    const data = await fetchJson(path, { method, body: opts.body, auth, form: opts.form });
+    const data = await fetchJson(path, { method, body: opts.body, auth, form: opts.form, timeout });
     // Any write invalidates cached reads so the UI never shows stale data.
     if (method !== 'GET') clearCache();
     return data;
@@ -202,7 +220,7 @@ async function req(path, opts = {}) {
   if (_inflight.has(key)) return _inflight.get(key);
 
   const p = (async () => {
-    const data = await fetchJson(path, { method: 'GET', body: undefined, auth, form: false });
+    const data = await fetchJson(path, { method: 'GET', body: undefined, auth, form: false, timeout });
     _cache.set(key, { expires: Date.now() + ttl, data });
     return data;
   })();

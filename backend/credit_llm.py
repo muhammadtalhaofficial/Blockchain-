@@ -23,7 +23,7 @@ from typing import Any, Optional
 _GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 _ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 _ANTHROPIC_VERSION = "2023-06-01"
-_TIMEOUT = 25
+_TIMEOUT = 10
 
 _DEFAULT_MODEL = {"groq": "llama-3.3-70b-versatile", "anthropic": "claude-opus-5-5"}
 _GRADES = {"A": "Grade A", "B": "Grade B", "C": "Grade C", "D": "Grade D"}

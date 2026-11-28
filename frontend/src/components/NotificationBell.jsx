@@ -37,7 +37,9 @@ export default function NotificationBell({ user }) {
       return;
     }
     load();
-    const t = setInterval(load, 15000); // poll for new events
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, 30000);
     return () => clearInterval(t);
   }, [user, load]);
 
@@ -84,7 +86,7 @@ export default function NotificationBell({ user }) {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-[340px] max-h-[460px] overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0d]/95 backdrop-blur-xl shadow-2xl z-50 flex flex-col">
+        <div className="fixed left-3 right-3 top-16 mt-2 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:w-[340px] max-h-[460px] overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0d]/95 backdrop-blur-xl shadow-2xl z-50 flex flex-col">
           <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
             <span className="text-sm font-semibold text-white">Notifications</span>
             {data.items.some((n) => !n.read) && (
