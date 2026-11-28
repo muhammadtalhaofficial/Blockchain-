@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Check, ArrowUpRight, Loader2, LogOut, Wallet, Search, Globe } from 'lucide-react';
-
-const DEMO = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
+import { X, Check, ArrowUpRight, Loader2, LogOut, Wallet, Search, Globe, ShieldCheck, RefreshCw } from 'lucide-react';
+import { requestAccounts, authenticate } from '../lib/walletAuth';
 
 // Avalanche Fuji Testnet (chain id 43113 = 0xa869)
 const FUJI = {
@@ -93,8 +92,9 @@ function WalletIcon({ w, iconOverride }) {
   );
 }
 
-export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect, walletAddress, walletName }) {
+export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect, onSwitch, walletAddress, walletName }) {
   const [connecting, setConnecting] = useState(null);
+  const [step, setStep] = useState(null);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
   const [, force] = useState(0);
@@ -124,28 +124,76 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
   const connect = async (w) => {
     setConnecting(w.id);
     setError(null);
+    setStep(null);
+    // Plain local (NOT React state) so the catch reads the true current phase.
+    let phase = 'init';
+    let provider = null;
     try {
+      // WalletConnect needs a real relay integration (project id + SDK) that
+      // isn't wired here — we don't fake it. Point the user at an extension.
       if (w.wc) {
-        await new Promise((r) => setTimeout(r, 400));
-        onConnected(DEMO, `${w.name} (demo)`);
+        setError('WalletConnect isn’t available here yet. Connect with a browser-extension wallet like Core or MetaMask.');
         return;
       }
       const hit = found(w);
-      const provider = hit?.provider || (typeof window !== 'undefined' ? window.ethereum : null);
-      if (provider) {
-        const accounts = await provider.request({ method: 'eth_requestAccounts' });
-        if (accounts && accounts[0]) {
-          await ensureFuji(provider);
-          onConnected(accounts[0], w.name);
-          return;
-        }
+      // A named wallet must use ITS OWN provider. Only the generic "Browser
+      // Wallet" (injected) may use the ambient window.ethereum — otherwise
+      // clicking e.g. MetaMask would silently drive whatever wallet owns
+      // window.ethereum (often Core), which looks broken.
+      provider = hit?.provider || null;
+      if (!provider && w.id === 'injected' && typeof window !== 'undefined') {
+        provider = window.ethereum || null;
       }
-      onConnected(DEMO, `${w.name} (demo)`);
+      // No real provider → do NOT fake a demo connection. Tell the user to install it.
+      if (!provider) {
+        setError(`${w.name} isn’t detected. Install its browser extension, then refresh this page.`);
+        return;
+      }
+
+      setStep('Approve the connection in your wallet…');
+      phase = 'eth_requestAccounts';
+      const accounts = await requestAccounts(provider);
+      if (!accounts || !accounts[0]) {
+        setError(`${w.name}: no account was authorized. Open the wallet, unlock it, and try again.`);
+        return;
+      }
+      // Sign while the account authorization is fresh (before any chain switch).
+      // authenticate() is best-effort: it returns verified:false (not an error)
+      // if the wallet refuses the signature, so a wallet quirk never blocks a
+      // real connection. It throws only if the user actively rejects.
+      setStep('Sign the authentication request to continue…');
+      phase = 'personal_sign';
+      const auth = await authenticate(provider, accounts[0]);
+      // Move the wallet onto Fuji for the actual on-chain actions.
+      phase = 'wallet_switchEthereumChain';
+      setStep('Switching your wallet to Avalanche Fuji…');
+      await ensureFuji(provider);
+      onConnected(auth.address, w.name, provider);
+      return;
     } catch (e) {
-      const msg = e?.code === 4001 ? 'request rejected in wallet' : e?.shortMessage || e?.message || 'connection failed';
-      setError(`${w.name}: ${msg}`);
+      // Log the full error + the accounts the provider reports, so a 4100 at
+      // personal_sign reveals whether we're signing through the wrong provider.
+      let reported = 'unknown';
+      try {
+        reported = await provider?.request({ method: 'eth_accounts' });
+      } catch {
+        /* ignore */
+      }
+      // eslint-disable-next-line no-console
+      console.error(
+        `[VeriFlow wallet connect] ${w.name} failed at phase "${phase}". provider.eth_accounts =`,
+        reported,
+        '| error:',
+        e,
+      );
+      const rejected = e?.code === 4001 || e?.code === 'ACTION_REJECTED' || /user rejected|user denied/i.test(e?.message || '');
+      const rawCode = e?.code ?? e?.info?.error?.code ?? e?.cause?.code;
+      const code = rawCode !== undefined && rawCode !== null ? ` [code ${rawCode}]` : '';
+      const msg = rejected ? 'request rejected in wallet' : e?.shortMessage || e?.reason || e?.message || 'connection failed';
+      setError(`${w.name}: ${msg}${code} (at ${phase})`);
     } finally {
       setConnecting(null);
+      setStep(null);
     }
   };
 
@@ -212,19 +260,41 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
 
             {walletAddress ? (
               <div>
-                <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/40 p-4">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                  <div className="min-w-0">
-                    <div className="text-sm text-white truncate">{walletName || 'Wallet'}</div>
+                <div className="flex items-center gap-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.04] p-4">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400/60 animate-ping" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-white truncate">{walletName || 'Wallet'}</span>
+                      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-emerald-300 border border-emerald-400/30 bg-emerald-400/10 rounded px-1.5 py-0.5">
+                        In use
+                      </span>
+                    </div>
                     <div className="font-mono text-xs text-zinc-500">{short}</div>
                   </div>
                 </div>
-                <button
-                  onClick={() => onDisconnect?.()}
-                  className="mt-4 w-full flex items-center justify-center gap-2 rounded-md border border-white/15 py-2.5 text-sm font-medium text-white hover:bg-white/10 transition-colors"
-                >
-                  <LogOut size={15} /> Disconnect
-                </button>
+
+                <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">
+                  This wallet is authenticated and active. To use a different one, disconnect first — the next wallet must sign in
+                  again before it can connect.
+                </p>
+
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => onSwitch?.()}
+                    className="flex items-center justify-center gap-2 rounded-md border border-white/15 py-2.5 text-sm font-medium text-white hover:bg-white/10 transition-colors"
+                  >
+                    <RefreshCw size={15} /> Switch wallet
+                  </button>
+                  <button
+                    onClick={() => onDisconnect?.()}
+                    className="flex items-center justify-center gap-2 rounded-md border border-white/15 py-2.5 text-sm font-medium text-white hover:bg-rose-500/10 hover:border-rose-400/40 hover:text-rose-200 transition-colors"
+                  >
+                    <LogOut size={15} /> Disconnect
+                  </button>
+                </div>
               </div>
             ) : (
               <>
@@ -257,10 +327,20 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
                   )}
                 </div>
 
+                {step && (
+                  <p className="mt-3 flex items-center gap-2 text-[12px] text-zinc-200 border border-white/15 rounded-md px-3 py-2">
+                    <Loader2 size={13} className="animate-spin text-zinc-400 shrink-0" /> {step}
+                  </p>
+                )}
                 {error && <p className="mt-3 text-[12px] text-zinc-300 border border-white/15 rounded-md px-3 py-2">{error}</p>}
 
-                <p className="mt-4 text-[11px] leading-relaxed text-zinc-600">
-                  Real wallets connect only in a browser with the extension installed. Not detected? It connects in demo mode on Avalanche Fuji Testnet.
+                <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-600">
+                  <ShieldCheck size={13} className="mt-0.5 shrink-0 text-zinc-500" />
+                  <span>
+                    Connecting approves the site in your wallet (re-asked every time you reconnect) and requests a one-time
+                    signature to prove you control the account — it costs no gas. Only installed browser-extension wallets can
+                    connect; there is no demo mode.
+                  </span>
                 </p>
               </>
             )}

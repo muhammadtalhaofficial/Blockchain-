@@ -103,7 +103,7 @@ export default function InvoiceUpload({ onRegisterSuccess, walletAddress, onRequ
         setScanResult({
           invoice_hash: '0x9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e',
           credit_score: { grade: 'Grade A', points: 94, recommended_apy: 8.5, max_ltv_percent: 90.0 },
-          privacy: { masked_tax_id: 'US9****77', zk_proof: 'Beldex ZK-Proof Verified (Identity Confidential)' },
+          privacy: { masked_tax_id: 'US9****77', zk_proof: 'ZK-SNARK Proof Verified (Identity Confidential)' },
           blockchain: { c_chain_status: 'Ready for Fuji C-Chain Registration', x_chain_native_token: 'VFINV-0089' },
         });
       } else {

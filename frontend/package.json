@@ -1,6 +1,6 @@
 {
   "name": "veriflow-frontend",
-  "version": "4.0.0",
+  "version": "5.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev",

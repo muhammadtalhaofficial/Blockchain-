@@ -1,15 +1,36 @@
-# VeriFlow v4.0 — Institutional RWA Financing Platform
+# VeriFlow v5.2 — Institutional RWA Financing Platform
 
-VeriFlow combines **Multi-Agent Artificial Intelligence**, **Avalanche Multi-Chain Architecture (C-Chain, X-Chain, P-Chain)**, and **Beldex ZK-Privacy** to transform verified business receivables into programmable financing opportunities.
+VeriFlow combines a **Multi-Agent AI verification engine**, an **LLM credit
+underwriter**, **Avalanche multi-chain architecture** (C-Chain contracts +
+live P-Chain validator reads), and a **hardened, production-ready backend** to
+turn verified business receivables into programmable financing opportunities.
 
 ---
 
-## What's New in v4.0
+## What's New in v5.2
 
-* **Interactive 3D Glass Crystal WebGL Scene (`CrystalScene.jsx`):** Translucent faceted crystal responding smoothly to cursor magnetic parallax and vertical scroll progress.
-* **Cinematic Monochrome Aesthetics:** Strict black (`#050505`), charcoal, white, and muted zinc palette with subtle film grain texture, volumetric light effects, and floating particle fields.
-* **Scroll-Driven Typography & Perspective Shifts:** Headlines physical transition, scale, and pass behind 3D geometric depth layers as the user navigates down the landing page.
-* **Ondo Finance–Inspired UI Cards (`glass-mono`):** Clean, high-density technical cards with subtle borders, monochrome badge indicators, and zero bright colors.
+* **Live Fuji deployment:** the C-Chain contracts (registry, vault, marketplace)
+  and the **USDC ERC-20 stack** (MockUSDC token + `InvoiceVaultUSDC`) are
+  **deployed to Avalanche Fuji** and wired to the frontend — real,
+  Snowtrace-verifiable transactions, not a demo.
+* **LLM credit underwriter (`backend/credit_llm.py`):** when an API key is set,
+  an LLM refines the deterministic multi-factor credit model and returns a
+  structured grade / APY / LTV assessment. Provider-agnostic (**Groq** or
+  **Anthropic**), with a heuristic fallback so the app always works offline.
+* **Real yield payouts + time-weighted accounting:** repaid funds are paid out
+  to LPs by a reward-per-share accumulator divided by staked shares, so
+  interest is distributed in proportion to time and size of stake.
+* **Invoice-token secondary market:** on-chain `InvoiceMarketplace` with lockup
+  rules, buy-with-fee + refund, and holder transfer; mirrored into the backend
+  order book.
+* **Hardened auth & ops:** email verification, password reset, TOTP 2FA with
+  one-time recovery codes, transactional SMTP email, CORS allowlist, per-IP rate
+  limiting, security headers, config validation, SQLite WAL, and a `/health`
+  probe.
+* **Dual-dialect persistence:** the same data layer runs on **SQLite or
+  PostgreSQL** via `DATABASE_URL` — no code changes.
+* **Live P-Chain reads:** validator/subnet status is read from a real Fuji
+  P-Chain RPC (with a graceful fallback).
 
 ---
 
@@ -17,72 +38,69 @@ VeriFlow combines **Multi-Agent Artificial Intelligence**, **Avalanche Multi-Cha
 
 | Layer | Component | Technology |
 | :--- | :--- | :--- |
-| **Frontend** | 3D WebGL Landing Page & DApp | Next.js 14, TailwindCSS, Three.js (`@react-three/fiber`), Framer Motion, Ethers.js |
-| **Smart Contracts** | C-Chain EVM Vault & Fraud Registry | Solidity 0.8.20, Fuji Testnet (`Chain ID 43113`), Core Wallet |
-| **Asset Engine** | X-Chain Native Token Registration | Avalanche Virtual Machine (AVM) API, Avalanche Native Tokens |
-| **AI Verification** | Multi-Agent Duplicate Hash Engine | Python 3.12, FastAPI, SHA-256 Hashing (`SHA256(TaxID+Inv#+Amount)`) |
-| **Privacy Layer** | Confidential Corporate Proofs | Beldex Web3.js SDK, ZK-Privacy Token Standards |
+| **Frontend** | 3D WebGL landing page & dApp | Next.js 14, TailwindCSS, Three.js (`@react-three/fiber`), Framer Motion, Ethers.js v6 |
+| **Smart Contracts** | C-Chain EVM vault, registry, marketplace, USDC vault | Solidity 0.8.20, Fuji Testnet (`Chain ID 43113`), Hardhat |
+| **Backend** | Multi-agent AI engine, fraud registry, financing lifecycle | Python, FastAPI, SQLite / PostgreSQL |
+| **AI Underwriting** | Deterministic multi-factor model + LLM refinement | `credit.py` (heuristic) + `credit_llm.py` (Groq / Anthropic) |
+| **Email** | Verification / reset / 2FA delivery | stdlib SMTP (`email_service.py`), in-app fallback |
+| **Multi-Chain** | Live P-Chain validator reads; X-Chain token rules | Avalanche P-Chain RPC; AVM native-token model |
+
+> **Aspirational / simulated (not yet real on-chain):** X-Chain native-token
+> broadcast, the production ZK-privacy (ZK-SNARKs) circuit integration, and a
+> dedicated P-Chain L1 subnet are described in
+> [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and currently run in simulation /
+> ledger mode. See that doc for what is live vs. planned.
 
 ---
 
 ## Quick Start Guide
 
-### 1. Install Backend Dependencies
+### 1. Backend
 ```bash
 cd backend
+cp .env.example .env            # then fill in real values (see PRODUCTION.md)
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+python -m uvicorn main:app --reload --port 8000
 ```
 
-### 2. Install Frontend Dependencies & Start Dev Server
+### 2. Frontend
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:3000` in your browser.
+Open `http://localhost:3000`. The frontend reads contract addresses from
+`frontend/.env.local` (copy from `.env.local.example`); when they're set it runs
+against the **live Fuji contracts** instead of ledger mode.
 
+### 3. Optional integrations
+* **LLM underwriter:** set `GROQ_API_KEY` (or `ANTHROPIC_API_KEY`) in
+  `backend/.env`. See `.env.example`.
+* **Email:** set the `VERIFLOW_SMTP_*` vars.
+* **PostgreSQL:** set `VERIFLOW_DATABASE_URL`. See [`PRODUCTION.md`](PRODUCTION.md) §4.
+
+---
 
 ## Testing & Continuous Integration
 
-Three test suites cover the stack, all runnable locally and wired into CI:
+Three suites cover the stack, all runnable locally and wired into CI:
 
-| Suite | Location | Run | What it covers |
-| :--- | :--- | :--- | :--- |
-| **Backend** (pytest) | `backend/` | `pytest -q` | Engine, SHA-256 fraud registry, real ZK proofs, auth + 2FA, rate limiting / headers, time-weighted yield, order book, SQLite ↔ Postgres dialect |
-| **Contracts** (Hardhat) | `contracts/C-Chain/` | `npm install && npm test` | Registry (duplicate rejection, auth), vault (deposits, funding, yield claim, force-settle), marketplace (listing, lockup, buy + fee) |
-| **E2E** (Playwright) | `frontend/` | `npx playwright test` | Landing, auth (register / login error / sign-out / reset), investor deposit, marketplace, subnet — against the real frontend + backend |
+| Suite | Location | Run | Tests | What it covers |
+| :--- | :--- | :--- | :--- | :--- |
+| **Backend** (pytest) | `backend/` | `pytest -q` | 79 | Engine, SHA-256 fraud registry, ZK proofs, auth + 2FA + recovery codes, rate limiting / headers, time-weighted yield, order book, LLM underwriter (mocked), SQLite ↔ Postgres dialect |
+| **Contracts** (Hardhat) | `contracts/C-Chain/` | `npm install && npm test` | 26 | Registry (duplicate rejection, auth), native + USDC vault (deposits, funding, yield claim, force-settle), marketplace (listing, lockup, buy + fee) |
+| **E2E** (Playwright) | `frontend/` | `npx playwright test` | 9 | Landing, auth (register / login error / sign-out / reset), investor deposit, marketplace, subnet — against the real frontend + backend |
 
-**CI pipeline:** `.github/workflows/ci.yml` runs all four jobs (backend, contracts,
-frontend build, E2E) on every push and pull request. To activate it, push the
-repo to GitHub — Actions runs automatically; the Playwright HTML report is
-uploaded as a build artifact on each E2E run.
+**CI pipeline:** `.github/workflows/ci.yml` runs four jobs (backend, contracts,
+frontend build, E2E) on every push and pull request. The Playwright HTML report
+is uploaded as a build artifact on each E2E run.
 
+---
 
-## Fast Python Package Management with `uv`
+## Deployment & Production
 
-VeriFlow's Python backend integration is optimized with **`uv`**, the ultra-fast Rust-based Python package installer and resolver.
-
-### Quick Commands using `uv`:
-```bash
-# 1. Install uv (if not installed)
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# 2. Initialize virtual environment in /backend
-cd backend
-uv venv
-
-# 3. Activate virtual environment
-source .venv/bin/activate  # On macOS/Linux
-# or .venv\Scripts\activate on Windows
-
-# 4. Install backend dependencies in seconds
-uv pip install -r requirements.txt
-
-# 5. Run FastAPI server using uv
-uv run uvicorn main:app --reload --port 8000
-
-# 6. Run duplicate detection unit tests using uv
-uv run pytest test_duplicate_detection.py
-```
+* **Deploy contracts to Fuji:** [`contracts/DEPLOY.md`](contracts/DEPLOY.md).
+* **Harden & host the app:** [`PRODUCTION.md`](PRODUCTION.md) — config,
+  CORS/rate limiting, Postgres migration, and the ops checklist.
+* **Architecture:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

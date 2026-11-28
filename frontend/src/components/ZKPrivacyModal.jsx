@@ -2,7 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, X } from 'lucide-react';
 
-export default function BeldexPrivacyModal({ isOpen, onClose }) {
+export default function ZKPrivacyModal({ isOpen, onClose }) {
   return (
     <AnimatePresence>
       {isOpen && (
@@ -23,7 +23,7 @@ export default function BeldexPrivacyModal({ isOpen, onClose }) {
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="flex items-center gap-2 text-base font-semibold text-white">
-                <Lock size={18} strokeWidth={1.7} /> Beldex ZK-Privacy Shield
+                <Lock size={18} strokeWidth={1.7} /> ZK-Privacy Shield
               </h3>
               <button onClick={onClose} className="text-zinc-500 hover:text-white transition-colors">
                 <X size={18} />
@@ -31,15 +31,15 @@ export default function BeldexPrivacyModal({ isOpen, onClose }) {
             </div>
 
             <p className="text-[13px] leading-relaxed text-zinc-400">
-              VeriFlow uses the <strong className="text-zinc-200">Beldex Web3.js SDK</strong> and ZK-SNARK proof
-              generation to mask corporate tax IDs, client identity, and gross invoice profit margins prior to
-              submitting transaction hashes to the Avalanche C-Chain.
+              VeriFlow uses <strong className="text-zinc-200">ZK-SNARKs technology</strong> to generate
+              zero-knowledge proofs that mask corporate tax IDs, client identity, and gross invoice profit margins
+              prior to submitting transaction hashes to the Avalanche C-Chain.
             </p>
 
             <div className="mt-4 rounded-lg border border-white/10 bg-black/40 p-4 text-[13px] text-zinc-300 space-y-1.5">
-              <Status label="ZK-Proof Generation" value="Active" />
+              <Status label="ZK-SNARK Proof Generation" value="Active" />
               <Status label="Confidential Asset Standard" value="Enabled" />
-              <Status label="BNS Resolver" value="Connected" />
+              <Status label="Confidential Identity Resolver" value="Connected" />
             </div>
 
             <button

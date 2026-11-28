@@ -7,6 +7,7 @@ export default function AccountModal({ isOpen, onClose, user, onUpdated, onSignO
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [verifyToken, setVerifyToken] = useState('');
+  const [verifySent, setVerifySent] = useState(false);
   const [setup, setSetup] = useState(null); // { secret, otpauth_uri }
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
@@ -27,8 +28,9 @@ export default function AccountModal({ isOpen, onClose, user, onUpdated, onSignO
     setError(null);
     setBusy('reqverify');
     try {
-      const res = await api.requestVerification();
-      setVerifyToken(res.token);
+      await api.requestVerification();
+      setVerifySent(true);
+      setVerifyToken('');
     } catch (e) {
       setError(e?.message || 'Failed');
     } finally {
@@ -40,8 +42,9 @@ export default function AccountModal({ isOpen, onClose, user, onUpdated, onSignO
     setError(null);
     setBusy('verify');
     try {
-      await api.verifyEmail(verifyToken);
+      await api.verifyEmail(verifyToken.trim());
       setVerifyToken('');
+      setVerifySent(false);
       await refresh();
     } catch (e) {
       setError(e?.message || 'Invalid code');
@@ -174,7 +177,7 @@ export default function AccountModal({ isOpen, onClose, user, onUpdated, onSignO
               {!user.email_verified && (
                 <>
                   <p className="text-[12px] text-zinc-500 mb-3">Verify your email to unlock withdrawals.</p>
-                  {!verifyToken ? (
+                  {!verifySent ? (
                     <button
                       onClick={requestVerify}
                       disabled={busy === 'reqverify'}
@@ -183,18 +186,28 @@ export default function AccountModal({ isOpen, onClose, user, onUpdated, onSignO
                       {busy === 'reqverify' && <Loader2 size={13} className="animate-spin" />} Send verification code
                     </button>
                   ) : (
-                    <div className="flex gap-2">
-                      <input className={`${field} font-mono text-[12px]`} value={verifyToken} onChange={(e) => setVerifyToken(e.target.value)} />
-                      <button
-                        onClick={doVerify}
-                        disabled={busy === 'verify'}
-                        className="bg-white text-black font-semibold text-sm px-4 py-2 rounded-md hover:bg-zinc-200 transition-colors disabled:opacity-60 whitespace-nowrap flex items-center gap-2"
-                      >
-                        {busy === 'verify' && <Loader2 size={13} className="animate-spin" />} Verify
+                    <>
+                      <div className="flex gap-2">
+                        <input
+                          className={`${field} font-mono text-[12px]`}
+                          value={verifyToken}
+                          onChange={(e) => setVerifyToken(e.target.value)}
+                          placeholder="Paste the code from your email"
+                        />
+                        <button
+                          onClick={doVerify}
+                          disabled={busy === 'verify' || !verifyToken.trim()}
+                          className="bg-white text-black font-semibold text-sm px-4 py-2 rounded-md hover:bg-zinc-200 transition-colors disabled:opacity-60 whitespace-nowrap flex items-center gap-2"
+                        >
+                          {busy === 'verify' && <Loader2 size={13} className="animate-spin" />} Verify
+                        </button>
+                      </div>
+                      <button onClick={requestVerify} disabled={busy === 'reqverify'} className="mt-2 text-[11px] text-zinc-400 hover:text-white underline disabled:opacity-60">
+                        Resend code
                       </button>
-                    </div>
+                    </>
                   )}
-                  <p className="mt-2 text-[11px] text-zinc-600">Demo mode: the code is shown here instead of emailed.</p>
+                  <p className="mt-2 text-[11px] text-zinc-600">We emailed a verification code to {user.email}. Enter it above.</p>
                 </>
               )}
             </div>

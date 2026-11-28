@@ -1,9 +1,14 @@
-# Deploy VeriFlow to Avalanche Fuji (make the Investor Pool real)
+# Deploy VeriFlow to Avalanche Fuji
 
-The Investor Pool deposit runs in **demo mode** until an `InvoiceVault` is deployed and
-its address is set in the frontend. The vault takes **native testnet AVAX** via
-`depositLiquidity()`, so once it's live, a connected wallet performs a real,
-Snowtrace-verifiable deposit.
+> **Current status: already deployed to Fuji.** Both the native-AVAX stack and the
+> USDC stack are live, and `frontend/.env.local` points at them — the app runs in
+> on-chain mode today. This guide is for **redeploying** (a new key, fresh
+> addresses, or a clean environment).
+
+The Investor Pool deposit runs in **ledger (demo) mode** only when no vault
+address is set in the frontend. With an address set, the vault takes **native
+testnet AVAX** via `depositLiquidity()` (or USDC via the ERC-20 vault), so a
+connected wallet performs a real, Snowtrace-verifiable deposit.
 
 ## 1. Get a funded Fuji key
 - Create/import a wallet (Core or MetaMask), copy its private key.
@@ -13,7 +18,7 @@ Snowtrace-verifiable deposit.
 ```bash
 cd contracts/C-Chain
 npm install
-npm test        # Hardhat: 19 unit tests on a local EVM
+npm test        # Hardhat: 26 unit tests on a local EVM
 ```
 Covers the registry (duplicate rejection, auth), the vault (deposits, funding,
 time-weighted yield accrual + claim, force-settle) and the marketplace (listing,

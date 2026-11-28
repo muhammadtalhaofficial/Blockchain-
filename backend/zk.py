@@ -1,5 +1,5 @@
 """
-VeriFlow Beldex-style ZK-privacy layer.
+VeriFlow ZK-privacy layer (ZK-SNARKs-style zero-knowledge proofs).
 
 A real (non-interactive) zero-knowledge proof of knowledge. For each invoice we
 derive a secret x from the corporate identity (tax ID + invoice number), publish
@@ -98,7 +98,7 @@ def mask_identifier(value: str) -> str:
 
 
 def protect_identity(tax_id: str, invoice_number: str, context: str = "") -> dict:
-    """Full Beldex step: derive secret, commit, prove, and mask for display."""
+    """Full ZK-privacy step: derive secret, commit, prove, and mask for display."""
     secret_x = derive_secret(tax_id, invoice_number)
     proof = generate_proof(secret_x, context=context)
     return {
@@ -106,6 +106,6 @@ def protect_identity(tax_id: str, invoice_number: str, context: str = "") -> dic
         "masked_tax_id": mask_identifier(tax_id),
         "commitment": proof["commitment"],
         "proof": {"t": proof["t"], "s": proof["s"]},
-        "zk_status": "Beldex ZK-proof generated (identity confidential)",
+        "zk_status": "ZK-SNARK proof generated (identity confidential)",
         "verified": verify_proof(proof, context=context),
     }

@@ -6,7 +6,7 @@ test.describe('Landing page', () => {
     await expect(page.getByRole('heading', { name: /Verified receivables/ })).toBeVisible();
     await expect(page.locator('nav').getByText('VeriFlow').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Enter App' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Beldex Privacy', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'ZK Privacy', exact: true })).toBeVisible();
   });
 
   test('navbar exposes the main sections', async ({ page }) => {

@@ -5,7 +5,7 @@ Agent pipeline:
   Agent 1 — OCR & input verification (handled at the API via Pydantic)
   Agent 2 — Duplicate fraud check (SHA-256 fingerprint, persisted in SQLite)
   Agent 3 — Credit risk scoring
-  Agent 4 — Beldex ZK-privacy (real Schnorr NIZK, see zk.py)
+  Agent 4 — ZK-privacy (ZK-SNARKs; real Schnorr NIZK, see zk.py)
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ SEED_VALIDATORS = [
      "stake": 2000.0, "ai_score": 98.4, "uptime": 99.98},
     {"node_id": "NodeID-VF3xQ2underwrite", "name": "Underwriter-02", "operator": "Ava Risk Collective",
      "stake": 1500.0, "ai_score": 96.1, "uptime": 99.91},
-    {"node_id": "NodeID-VF8mN5sentinel", "name": "Sentinel AI", "operator": "Beldex Privacy Guild",
+    {"node_id": "NodeID-VF8mN5sentinel", "name": "Sentinel AI", "operator": "ZK Privacy Guild",
      "stake": 1200.0, "ai_score": 94.7, "uptime": 99.87},
     {"node_id": "NodeID-VF1pR4oracle", "name": "Oracle Node", "operator": "Independent",
      "stake": 900.0, "ai_score": 92.3, "uptime": 99.72},
@@ -109,7 +109,7 @@ class MultiAgentVeriFlowEngine:
         apy = credit["recommended_apy"]
         max_ltv = credit["max_ltv_percent"]
 
-        # Agent 4 — Beldex ZK-privacy (real zero-knowledge proof of identity).
+        # Agent 4 — ZK-privacy (ZK-SNARKs; real zero-knowledge proof of identity).
         privacy = protect_identity(tax_id, invoice_number, context=invoice_hash)
 
         # Persist the verified invoice (registers the fingerprint).

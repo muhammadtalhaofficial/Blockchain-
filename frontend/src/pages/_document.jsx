@@ -4,7 +4,7 @@ export default function Document() {
   return (
     <Html lang="en">
       <Head>
-        <meta name="description" content="VeriFlow — Institutional RWA Financing on Avalanche. Multi-Agent AI verification, SHA-256 duplicate fraud detection, and Beldex ZK-Privacy." />
+        <meta name="description" content="VeriFlow — Institutional RWA Financing on Avalanche. Multi-Agent AI verification, SHA-256 duplicate fraud detection, and ZK-Privacy (ZK-SNARKs)." />
       </Head>
       <body>
         <Main />

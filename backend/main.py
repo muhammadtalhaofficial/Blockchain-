@@ -2,7 +2,7 @@
 VeriFlow Backend FastAPI Server.
 
 Multi-agent AI verification, persisted SHA-256 fraud registry, computed stats,
-real Beldex ZK-privacy, the invoice financing lifecycle (register → fund →
+real ZK-privacy (ZK-SNARKs), the invoice financing lifecycle (register → fund →
 repay), X-Chain native-token registration, invoice OCR, and user accounts.
 """
 from __future__ import annotations
@@ -177,6 +177,14 @@ class UserOut(BaseModel):
 class AuthResponse(BaseModel):
     token: str
     user: UserOut
+
+
+class SignupResult(BaseModel):
+    # Registration no longer logs the user in — they must verify their email
+    # first. No token is issued here.
+    sent: bool
+    email: str
+    requires_verification: bool = True
 
 
 class TokenOnly(BaseModel):
@@ -409,26 +417,28 @@ async def ocr_invoice(file: Annotated[UploadFile, File()]) -> dict:
 
 # ── Auth (F5) ─────────────────────────────────────────────────────────────
 @app.post("/api/v1/auth/register")
-def register(req: RegisterRequest) -> AuthResponse:
+def register(req: RegisterRequest) -> SignupResult:
+    """Create the account and email a verification code. The user is NOT logged
+    in here — they must verify the emailed code before they can sign in."""
     email = str(req.email).lower()
     role = resolve_role(email, req.role)
     pw_hash, salt = hash_password(req.password)
     uid = engine.db.create_user(email, req.name, pw_hash, salt, role)
     if uid is None:
         raise HTTPException(status_code=409, detail={"error": "EMAIL_TAKEN"})
-    # Issue an email-verification token; email it if SMTP is configured,
-    # otherwise surface it in-app (local demo fallback).
+    # Email a verification code. The code is never returned to the client; if it
+    # can't be sent the user retries with "Resend".
     vtoken = engine.db.create_email_token(email, "verify", ttl=24 * 3600)
-    if email_service.send_verification(email, vtoken):
-        engine.db.add_notification(email, "verify", "Verify your email", "We've emailed you a verification link.")
-    else:
-        engine.db.add_notification(
-            email, "verify", "Verify your email",
-            f"Confirm your account to unlock withdrawals. Verification code: {vtoken}",
-        )
-    token = sign_token(uid, email, role)
-    u = engine.db.get_user_by_id(uid)
-    return AuthResponse(token=token, user=_user_out(u))
+    try:
+        sent = email_service.send_verification(email, vtoken)
+    except email_service.EmailSendError:
+        sent = False
+    engine.db.add_notification(
+        email, "verify", "Verify your email",
+        "We've emailed you a verification code." if sent
+        else "Use “Resend” to get your verification code by email.",
+    )
+    return SignupResult(sent=sent, email=email)
 
 
 @app.post("/api/v1/auth/login")
@@ -438,6 +448,9 @@ def login(req: LoginRequest) -> AuthResponse:
         raise HTTPException(status_code=401, detail={"error": "INVALID_CREDENTIALS"})
     if u.get("suspended"):
         raise HTTPException(status_code=403, detail={"error": "ACCOUNT_SUSPENDED"})
+    if not u.get("email_verified"):
+        # Must verify the emailed code before signing in.
+        raise HTTPException(status_code=403, detail={"error": "EMAIL_NOT_VERIFIED"})
     if u.get("totp_enabled"):
         code = req.totp
         if not code:
@@ -463,7 +476,7 @@ def me(user: CurrentUser) -> UserOut:
 # ── Email verification + password reset ───────────────────────────────────
 class TokenIssued(BaseModel):
     sent: bool
-    token: str  # returned directly in the demo (would be emailed in production)
+    token: str = ""  # always empty: the code is emailed, never returned to the client
 
 
 class OkResponse(BaseModel):
@@ -473,36 +486,65 @@ class OkResponse(BaseModel):
 
 @app.post("/api/v1/auth/request-verification")
 def request_verification(user: CurrentUser) -> TokenIssued:
+    if not email_service.is_configured():
+        raise HTTPException(status_code=503, detail={"error": "EMAIL_NOT_CONFIGURED"})
     token = engine.db.create_email_token(user["email"], "verify", ttl=24 * 3600)
-    # When SMTP is live, email the code and do not return it to the client.
-    if email_service.send_verification(user["email"], token):
-        return TokenIssued(sent=True, token="")
-    return TokenIssued(sent=True, token=token)
+    try:
+        email_service.send_verification(user["email"], token)
+    except email_service.EmailSendError:
+        raise HTTPException(status_code=502, detail={"error": "EMAIL_SEND_FAILED"})
+    return TokenIssued(sent=True, token="")
 
 
 @app.post("/api/v1/auth/verify-email")
-def verify_email(req: TokenOnly) -> OkResponse:
+def verify_email(req: TokenOnly) -> AuthResponse:
+    """Verify the emailed code and sign the user in. Used both for the signup
+    gate (not yet logged in) and for re-verification from the account screen."""
     email = engine.db.consume_email_token(req.token, "verify")
     if not email:
         raise HTTPException(status_code=400, detail={"error": "INVALID_OR_EXPIRED_TOKEN"})
     engine.db.set_user_verified(email)
     engine.db.add_notification(email, "verified", "Email verified", "Your account is now fully verified.")
-    return OkResponse(ok=True, message="Email verified")
+    u = engine.db.get_user_by_email(email)
+    if not u:
+        raise HTTPException(status_code=404, detail={"error": "USER_NOT_FOUND"})
+    token = sign_token(u["id"], u["email"], u["role"])
+    return AuthResponse(token=token, user=_user_out(u))
+
+
+@app.post("/api/v1/auth/resend-verification")
+def resend_verification(req: EmailOnly) -> TokenIssued:
+    """Public resend of the signup verification code (no auth — the user isn't
+    signed in yet). Anti-enumeration: always reports sent."""
+    if not email_service.is_configured():
+        raise HTTPException(status_code=503, detail={"error": "EMAIL_NOT_CONFIGURED"})
+    email = str(req.email).lower()
+    u = engine.db.get_user_by_email(email)
+    if u and not u.get("email_verified"):
+        token = engine.db.create_email_token(email, "verify", ttl=24 * 3600)
+        try:
+            email_service.send_verification(email, token)
+        except email_service.EmailSendError:
+            raise HTTPException(status_code=502, detail={"error": "EMAIL_SEND_FAILED"})
+    return TokenIssued(sent=True, token="")
 
 
 @app.post("/api/v1/auth/request-reset")
 def request_reset(req: EmailOnly) -> TokenIssued:
+    if not email_service.is_configured():
+        raise HTTPException(status_code=503, detail={"error": "EMAIL_NOT_CONFIGURED"})
     email = str(req.email).lower()
     u = engine.db.get_user_by_email(email)
-    # Always respond the same way to avoid leaking which emails exist.
-    if not u:
-        return TokenIssued(sent=True, token="—")
-    token = engine.db.create_email_token(email, "reset", ttl=3600)
-    if email_service.send_password_reset(email, token):
-        engine.db.add_notification(email, "reset", "Password reset requested", "We've emailed you a reset link.")
-        return TokenIssued(sent=True, token="")
-    engine.db.add_notification(email, "reset", "Password reset requested", f"Reset code: {token}")
-    return TokenIssued(sent=True, token=token)
+    # Always respond the same way to avoid leaking which emails exist — only
+    # actually send when the account exists. The code is emailed, never returned.
+    if u:
+        token = engine.db.create_email_token(email, "reset", ttl=3600)
+        try:
+            email_service.send_password_reset(email, token)
+            engine.db.add_notification(email, "reset", "Password reset requested", "We've emailed you a reset link.")
+        except email_service.EmailSendError:
+            raise HTTPException(status_code=502, detail={"error": "EMAIL_SEND_FAILED"})
+    return TokenIssued(sent=True, token="")
 
 
 @app.post("/api/v1/auth/reset-password")

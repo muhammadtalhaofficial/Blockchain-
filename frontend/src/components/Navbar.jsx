@@ -20,7 +20,7 @@ function HexLogo() {
   );
 }
 
-export default function Navbar({ walletAddress, onConnectWallet, user, onSignIn, onSignOut, onAccount }) {
+export default function Navbar({ walletAddress, walletName, onConnectWallet, user, onSignIn, onSignOut, onAccount }) {
   const [active, setActive] = useState('protocol');
 
   // Scrollspy — highlight the link whose section is in view.
@@ -95,9 +95,19 @@ export default function Navbar({ walletAddress, onConnectWallet, user, onSignIn,
           )}
           <button
             onClick={onConnectWallet}
+            title={
+              walletAddress
+                ? `${walletName || 'Wallet'} in use (${shortAddr}) — click to switch or disconnect`
+                : 'Connect a wallet'
+            }
             className="flex items-center gap-2 rounded-full border border-white/15 bg-white/5 backdrop-blur-xl px-4 py-2.5 text-[13px] font-medium text-white hover:bg-white hover:text-black transition-all duration-300"
           >
-            {walletAddress && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />}
+            {walletAddress && (
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400/60 animate-ping" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              </span>
+            )}
             {shortAddr || 'Connect Wallet'}
           </button>
         </div>

@@ -1,9 +1,10 @@
 """
 Transactional email delivery (stdlib smtplib).
 
-When SMTP is configured via environment variables, verification / reset / alert
-emails are actually sent. When it is not configured (e.g. the local demo), the
-caller falls back to surfacing the token in-app. Nothing here ever logs secrets.
+Verification / reset / alert emails are actually sent over SMTP. Callers treat a
+missing configuration as an error (EMAIL_NOT_CONFIGURED) rather than falling back
+to showing the code in-app, and a real send failure raises EmailSendError so it
+can be surfaced to the user. Nothing here ever logs secrets.
 
 Env:
   VERIFLOW_SMTP_HOST, VERIFLOW_SMTP_PORT (default 587)
@@ -20,6 +21,10 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from typing import Optional
+
+
+class EmailSendError(Exception):
+    """Raised when SMTP is configured but the message could not be delivered."""
 
 
 def _env(name: str, default: str = "") -> str:
@@ -68,19 +73,22 @@ def send_email(to: str, subject: str, body: str) -> bool:
 
 
 # ── Message templates ──────────────────────────────────────────────────────
-def _safe_send(to: str, subject: str, body: str) -> bool:
-    """Send, but never raise: a transient SMTP failure falls back to the in-app
-    token path instead of breaking registration / reset."""
+def _deliver(to: str, subject: str, body: str) -> bool:
+    """Deliver a message. Returns False only when SMTP is NOT configured.
+    Raises EmailSendError when it is configured but delivery failed — the caller
+    surfaces that to the user instead of silently leaking the code in-app."""
+    if not is_configured():
+        return False
     try:
         return send_email(to, subject, body)
     except Exception as e:  # pragma: no cover - network dependent
         logging.getLogger("veriflow").warning("Email send failed to %s: %s", to, type(e).__name__)
-        return False
+        raise EmailSendError(str(e)) from e
 
 
 def send_verification(to: str, token: str) -> bool:
     link = f"{app_url()}/?verify={token}"
-    return _safe_send(
+    return _deliver(
         to,
         "Verify your VeriFlow account",
         f"Welcome to VeriFlow.\n\nYour verification code is:\n\n    {token}\n\n"
@@ -90,7 +98,7 @@ def send_verification(to: str, token: str) -> bool:
 
 def send_password_reset(to: str, token: str) -> bool:
     link = f"{app_url()}/?reset={token}"
-    return _safe_send(
+    return _deliver(
         to,
         "Reset your VeriFlow password",
         f"A password reset was requested for your VeriFlow account.\n\n"

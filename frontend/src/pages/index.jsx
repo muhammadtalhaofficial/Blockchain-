@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/router';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import {
   Fingerprint, Boxes, EyeOff, Lock, ArrowDown,
@@ -13,12 +14,13 @@ import FinancingPanel from '../components/FinancingPanel';
 import Marketplace from '../components/Marketplace';
 import SubnetPanel from '../components/SubnetPanel';
 import AdminDashboard from '../components/AdminDashboard';
-import BeldexPrivacyModal from '../components/BeldexPrivacyModal';
+import ZKPrivacyModal from '../components/ZKPrivacyModal';
 import WalletModal from '../components/WalletModal';
 import AuthModal from '../components/AuthModal';
 import AccountModal from '../components/AccountModal';
 import { useMouseParallax } from '../hooks/useMouseParallax';
-import { api, getUser, clearSession } from '../lib/api';
+import { api, getUser, clearSession, setSession } from '../lib/api';
+import { revoke } from '../lib/walletAuth';
 
 // r3f Canvas must only run in the browser.
 const CrystalScene = dynamic(() => import('../components/CrystalScene'), {
@@ -26,6 +28,7 @@ const CrystalScene = dynamic(() => import('../components/CrystalScene'), {
 });
 
 export default function Home() {
+  const router = useRouter();
   const [wallet, setWallet] = useState(null);
   const [walletName, setWalletName] = useState(null);
   const [showWallet, setShowWallet] = useState(false);
@@ -36,6 +39,9 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState('business');
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [flash, setFlash] = useState(null); // { kind: 'ok'|'err', text }
+  const [resetLinkToken, setResetLinkToken] = useState('');
+  const linkHandled = useRef(false); // one-shot guard for email-link handling
 
   // Restore session on load and validate the token.
   useEffect(() => {
@@ -47,6 +53,49 @@ export default function Home() {
       setUser(null);
     });
   }, []);
+
+  // Handle the email action links: /?verify=<code> and /?reset=<code>.
+  // Use Next's router (not window.history) to strip the query, so the token
+  // doesn't linger in the address bar / history after we've consumed it.
+  // A one-shot ref guards against double-execution (React StrictMode in dev
+  // runs effects twice, which would consume a single-use token twice).
+  useEffect(() => {
+    if (!router.isReady || linkHandled.current) return;
+    const verify = router.query.verify;
+    const reset = router.query.reset;
+    const clean = () => router.replace('/', undefined, { shallow: true });
+    if (typeof verify === 'string' && verify) {
+      linkHandled.current = true;
+      // Clicking the verification link verifies AND signs the user in.
+      api
+        .verifyEmail(verify)
+        .then((res) => {
+          if (res?.token) {
+            setSession(res.token, res.user);
+            setUser(res.user);
+          }
+          setFlash({ kind: 'ok', text: 'Your email is verified — you are signed in.' });
+        })
+        .catch(() => {
+          setFlash({ kind: 'err', text: 'That verification link is invalid or has expired. Sign in and request a new code.' });
+          setShowAuth(true);
+        })
+        .finally(clean);
+    } else if (typeof reset === 'string' && reset) {
+      linkHandled.current = true;
+      // Clicking the reset link opens the "set a new password" step with the code filled in.
+      setResetLinkToken(reset);
+      setShowAuth(true);
+      clean();
+    }
+  }, [router.isReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Auto-dismiss the flash banner.
+  useEffect(() => {
+    if (!flash) return undefined;
+    const t = setTimeout(() => setFlash(null), 6000);
+    return () => clearTimeout(t);
+  }, [flash]);
 
   const handleAuth = (u) => setUser(u);
   const handleSignOut = () => {
@@ -80,17 +129,57 @@ export default function Home() {
   const heroOpacity = useTransform(heroProgress, [0, 0.7], [1, 0]);
   const subOpacity = useTransform(heroProgress, [0, 0.4], [1, 0]);
 
+  // The exact EIP-1193 provider of the connected wallet, kept so we can revoke
+  // its permission on disconnect and watch it for lock / account-switch events.
+  const walletProvider = useRef(null);
+
   const openWallet = () => setShowWallet(true);
-  const handleConnected = (address, name) => {
+  const handleConnected = (address, name, provider) => {
+    walletProvider.current = provider || null;
     setWallet(address);
     setWalletName(name);
     setShowWallet(false);
   };
   const handleDisconnect = () => {
+    // Tell the wallet to forget this site so even the account dialog reappears
+    // next time (best-effort — the signature gate re-authenticates regardless).
+    revoke(walletProvider.current);
+    walletProvider.current = null;
     setWallet(null);
     setWalletName(null);
     setShowWallet(false);
   };
+
+  // "Switch wallet" — disconnect the active wallet but keep the modal open so it
+  // falls back to the picker, letting a different wallet sign in cleanly.
+  const handleSwitch = () => {
+    revoke(walletProvider.current);
+    walletProvider.current = null;
+    setWallet(null);
+    setWalletName(null);
+    // modal stays open → WalletModal shows the wallet list again
+  };
+
+  // Drop the wallet session the moment control is lost — the wallet locks,
+  // disconnects, or switches to a different account. Re-connecting then forces
+  // a fresh signature. Chain switches are tolerated (the app re-asks for Fuji
+  // at transaction time) so they don't nuke the session.
+  useEffect(() => {
+    const provider = walletProvider.current;
+    if (!wallet || !provider || typeof provider.on !== 'function') return undefined;
+    const current = wallet.toLowerCase();
+    const onAccountsChanged = (accounts) => {
+      const next = accounts && accounts[0];
+      if (!next || next.toLowerCase() !== current) handleDisconnect();
+    };
+    const onDisconnected = () => handleDisconnect();
+    provider.on('accountsChanged', onAccountsChanged);
+    provider.on('disconnect', onDisconnected);
+    return () => {
+      provider.removeListener?.('accountsChanged', onAccountsChanged);
+      provider.removeListener?.('disconnect', onDisconnected);
+    };
+  }, [wallet]);
 
   const scrollToDapp = () =>
     dappRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -103,8 +192,23 @@ export default function Home() {
       <div className="vignette" />
       <div className="film-grain" />
 
+      {flash && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-[1100] max-w-md w-[calc(100%-2rem)] px-2">
+          <div
+            className={`rounded-lg border px-4 py-3 text-sm backdrop-blur-xl shadow-lg ${
+              flash.kind === 'ok'
+                ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
+                : 'border-rose-400/30 bg-rose-500/10 text-rose-200'
+            }`}
+          >
+            {flash.text}
+          </div>
+        </div>
+      )}
+
       <Navbar
         walletAddress={wallet}
+        walletName={walletName}
         onConnectWallet={openWallet}
         user={user}
         onSignIn={() => setShowAuth(true)}
@@ -139,7 +243,7 @@ export default function Home() {
           VeriFlow turns real business invoices into on-chain financing. Upload an invoice and a
           multi-agent AI engine verifies it, fingerprints it with SHA-256 to block duplicate-financing
           fraud, scores its credit risk, and settles it across Avalanche&apos;s C-Chain, X-Chain, and
-          P-Chain, with Beldex ZK-privacy masking your corporate identity.
+          P-Chain, with ZK-privacy masking your corporate identity.
         </motion.p>
 
         {/* What VeriFlow can do — at a glance */}
@@ -151,7 +255,7 @@ export default function Home() {
             'SHA-256 Fraud Detection',
             'AI Credit Scoring',
             'Multi-Chain Settlement',
-            'Beldex ZK-Privacy',
+            'ZK-Privacy',
           ].map((cap) => (
             <span key={cap} className="badge-mono !text-zinc-300 bg-black/40 backdrop-blur-sm">
               {cap}
@@ -170,7 +274,7 @@ export default function Home() {
             onClick={() => setShowPrivacy(true)}
             className="font-mono text-[12px] uppercase tracking-[0.14em] flex items-center gap-2 border border-white/25 text-white px-7 py-3 rounded-[6px] hover:bg-white/10 hover:border-white/40 transition-all"
           >
-            <Lock size={14} /> Beldex Privacy
+            <Lock size={14} /> ZK Privacy
           </button>
         </motion.div>
 
@@ -202,7 +306,7 @@ export default function Home() {
           />
           <FeatureCard
             icon={<EyeOff size={22} strokeWidth={1.5} />}
-            title="Beldex ZK-Privacy"
+            title="ZK-Privacy"
             body="ZK-SNARK proofs mask corporate tax IDs, supplier margins, and client names before transaction hashes ever reach the public C-Chain ledger."
           />
         </div>
@@ -273,7 +377,7 @@ export default function Home() {
             onClick={() => setShowPrivacy(true)}
             className="flex items-center gap-2 text-sm text-zinc-400 hover:text-white transition-colors self-start sm:self-auto"
           >
-            <Lock size={14} /> Beldex Privacy Settings
+            <Lock size={14} /> ZK Privacy Settings
           </button>
         </div>
 
@@ -363,16 +467,25 @@ export default function Home() {
         </div>
       </footer>
 
-      <BeldexPrivacyModal isOpen={showPrivacy} onClose={() => setShowPrivacy(false)} />
+      <ZKPrivacyModal isOpen={showPrivacy} onClose={() => setShowPrivacy(false)} />
       <WalletModal
         isOpen={showWallet}
         onClose={() => setShowWallet(false)}
         onConnected={handleConnected}
         onDisconnect={handleDisconnect}
+        onSwitch={handleSwitch}
         walletAddress={wallet}
         walletName={walletName}
       />
-      <AuthModal isOpen={showAuth} onClose={() => setShowAuth(false)} onAuth={handleAuth} />
+      <AuthModal
+        isOpen={showAuth}
+        onClose={() => {
+          setShowAuth(false);
+          setResetLinkToken('');
+        }}
+        onAuth={handleAuth}
+        initialResetToken={resetLinkToken}
+      />
       <AccountModal
         isOpen={showAccount}
         onClose={() => setShowAccount(false)}

@@ -98,6 +98,9 @@ To run on PostgreSQL:
    ```bash
    pip install "psycopg[binary]>=3.1"
    ```
+   > If `psycopg[binary]` can't load (some locked-down Windows/Application-Control
+   > environments block the compiled DLL), the data layer falls back to the
+   > pure-Python **`pg8000`** driver automatically — no action needed.
 3. Point the app at it — the schema is created automatically on first start:
    ```bash
    export VERIFLOW_DATABASE_URL="postgresql://user:pass@host:5432/veriflow"
@@ -177,25 +180,42 @@ Until you migrate, back up the SQLite file (and its `-wal`/`-shm`) on a schedule
 
 ## 5. Smart contracts (Fuji / mainnet)
 
-The on-chain pieces (`contracts/`) are **not deployed** yet. To go live:
+**Status: deployed to Fuji.** The native stack (registry, vault, marketplace)
+and the USDC ERC-20 stack (MockUSDC + `InvoiceVaultUSDC`) are live on Avalanche
+Fuji and wired into the frontend via `frontend/.env.local`; the app runs in
+on-chain mode. Deployment steps and the current addresses are in
+[`contracts/DEPLOY.md`](contracts/DEPLOY.md). The Hardhat suite (26 tests) covers
+the registry, both vaults, and the marketplace — run `npm test` in
+`contracts/C-Chain/`.
+
+To redeploy (new key / fresh addresses):
 
 1. Fund a deployer key with testnet AVAX (Fuji faucet).
-2. `cd contracts/C-Chain && npm install && node deploy_fuji.js` with your key in
-   the environment — it prints `NEXT_PUBLIC_REGISTRY_ADDRESS` /
-   `NEXT_PUBLIC_VAULT_ADDRESS`.
-3. Add those to the frontend env; the app auto-switches from ledger mode to
-   on-chain mode.
+2. `cd contracts/C-Chain && npm install && node deploy_fuji.js` (native) or
+   `node deploy_usdc.js` (USDC stack) with your key in `deployer.key` / the
+   environment — it prints the `NEXT_PUBLIC_*` addresses.
+3. Add those to `frontend/.env.local`; the app auto-switches to the new deploy.
 
-Before mainnet: add Hardhat/Foundry unit tests for the registry and vault, and
-get a third-party audit. Never commit private keys — use a KMS or hardware
-signer for production deploys.
+**Remaining before mainnet:** a third-party security **audit** of the contracts
+(the unit tests exist; the audit does not). Never commit private keys — use a KMS
+or hardware signer for production deploys. `deployer.key` and `.env.local` are
+gitignored.
 
 ## 6. Observability & ops checklist
 
-- [ ] TLS everywhere (proxy-terminated).
-- [ ] `GET /health` wired to your load-balancer health check.
+Code-ready (implemented in the app, just needs to be wired up when you host):
+
+- [x] `GET /health` liveness + DB-readiness probe exists — point your
+      load-balancer health check at it.
+- [x] Config validation fails startup on insecure production settings.
+
+Ops work, still **to do** (the app currently runs locally, not hosted):
+
+- [ ] Deploy somewhere real (backend host + Vercel/static host for the frontend).
+- [ ] TLS everywhere (proxy-terminated) via nginx/Caddy.
 - [ ] Structured logs shipped to a collector; alert on `5xx` and `429` spikes.
-- [ ] DB backups + restore drills.
+- [ ] DB backups + restore drills (and a stable managed Postgres + PgBouncer).
 - [ ] Secrets in a manager (not `.env` on disk) — AWS Secrets Manager, Doppler, Vault.
 - [ ] Rotate `VERIFLOW_SECRET` on a schedule (invalidates existing sessions).
 - [ ] Dependabot / `pip-audit` + `npm audit` in CI.
+- [ ] Third-party smart-contract audit before mainnet (see §5).
