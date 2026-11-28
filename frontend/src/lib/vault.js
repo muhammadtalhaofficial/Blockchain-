@@ -11,7 +11,9 @@ import { getActiveProvider, hasActiveProvider } from './activeProvider';
 export const FUJI_CHAIN_ID = 43113;
 export const FUJI_CHAIN_HEX = '0xa869';
 export const RPC_URL = process.env.NEXT_PUBLIC_FUJI_RPC || 'https://api.avax-test.network/ext/bc/C/rpc';
-export const VAULT_ADDRESS = process.env.NEXT_PUBLIC_VAULT_ADDRESS || '';
+// Defaults to the deployed native-AVAX vault on Fuji so the pool works without
+// extra env config. Override with NEXT_PUBLIC_VAULT_ADDRESS.
+export const VAULT_ADDRESS = process.env.NEXT_PUBLIC_VAULT_ADDRESS || '0x37Ce44ed2139e8730afe8a4aAa44f79B9Ee95DD2';
 // Optional ERC-20 (USDC) vault — when set, the pool uses USDC instead of AVAX.
 export const USDC_VAULT_ADDRESS = process.env.NEXT_PUBLIC_USDC_VAULT_ADDRESS || '';
 export const USDC_ADDRESS = process.env.NEXT_PUBLIC_USDC_ADDRESS || '';

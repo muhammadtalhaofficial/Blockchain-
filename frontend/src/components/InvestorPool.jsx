@@ -10,14 +10,14 @@ const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractio
 const avax = (n) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 3 })} AVAX`;
 
 export default function InvestorPool({ walletAddress, onRequireWallet, user, onRequireAuth }) {
-  const usdc = canTransactUsdc();        // USDC vault deployed + wallet → on-chain ERC-20
-  const live = !usdc && canTransact();   // native AVAX vault + wallet → on-chain AVAX
-  const onchain = usdc || live;
+  const live = canTransact();            // native AVAX vault + wallet → on-chain AVAX (preferred)
+  const usdc = !live && canTransactUsdc(); // fallback: USDC ERC-20 vault
+  const onchain = live || usdc;
   const ledger = !onchain && !!user;     // signed-in investor → backend ledger (USD)
-  const unit = usdc ? 'USDC' : live ? 'AVAX' : 'USDC';
+  const unit = live ? 'AVAX' : usdc ? 'USDC' : 'AVAX';
 
-  const [amount, setAmount] = useState(usdc ? '1000' : live ? '0.1' : '1000');
-  const [wAmount, setWAmount] = useState(usdc ? '500' : live ? '0.05' : '500');
+  const [amount, setAmount] = useState(live ? '0.1' : usdc ? '1000' : '0.1');
+  const [wAmount, setWAmount] = useState(live ? '0.05' : usdc ? '500' : '0.05');
   const [minting, setMinting] = useState(false);
   const [chain, setChain] = useState(null);     // on-chain figures
   const [pool, setPool] = useState(null);       // backend pool snapshot
@@ -149,10 +149,10 @@ export default function InvestorPool({ walletAddress, onRequireWallet, user, onR
       <div className="flex items-center justify-between gap-3 mb-6">
         <div className="flex items-center gap-2.5">
           <Landmark size={20} strokeWidth={1.6} className="text-white" />
-          <h2 className="text-lg font-semibold tracking-tight text-white">USDC Liquidity &amp; Real-Yield Pool</h2>
+          <h2 className="text-lg font-semibold tracking-tight text-white">{unit} Liquidity &amp; Real-Yield Pool</h2>
         </div>
         <span className={`text-[11px] uppercase tracking-[0.15em] ${onchain || ledger ? 'text-emerald-400' : 'text-zinc-500'}`}>
-          {usdc ? 'Live USDC Vault' : live ? 'Live Vault' : ledger ? 'Live Ledger' : 'Read-only'}
+          {live ? 'Live AVAX Vault' : usdc ? 'Live USDC Vault' : ledger ? 'Live Ledger' : 'Read-only'}
         </span>
       </div>
 
