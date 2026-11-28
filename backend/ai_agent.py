@@ -352,7 +352,7 @@ class MultiAgentVeriFlowEngine:
     # ── P-Chain subnet status ─────────────────────────────────────────────
     def subnet_status(self) -> dict[str, Any]:
         # Prefer the real P-Chain validator set when an RPC is configured;
-        # fall back to the local simulated registry otherwise.
+        # fall back to the local registry (clearly labelled "simulated") otherwise.
         source = "simulated"
         vals = None
         if pchain.is_configured():
@@ -362,15 +362,31 @@ class MultiAgentVeriFlowEngine:
                 source = "live-pchain"
         if vals is None:
             vals = self.db.list_validators()
+
+        # Performance score is a TRANSPARENT composite of real on-chain signals —
+        # 85% uptime blended with 15% stake weight (relative to the largest
+        # validator in the set). No synthetic "AI" number: every input is real.
+        max_stake = max((float(v.get("stake", 0) or 0) for v in vals), default=0.0) or 1.0
+        for v in vals:
+            up = float(v.get("uptime", 0) or 0)
+            stake_w = min(100.0, float(v.get("stake", 0) or 0) / max_stake * 100.0)
+            v["performance"] = round(0.85 * up + 0.15 * stake_w, 1)
+
         total_stake = round(sum(float(v["stake"]) for v in vals), 2)
         active = [v for v in vals if v["status"] == "Validating"]
-        avg_ai = round(sum(float(v["ai_score"]) for v in vals) / len(vals), 2) if vals else 0.0
-        avg_uptime = round(sum(float(v["uptime"]) for v in vals) / len(vals), 3) if vals else 0.0
-        # Consensus is healthy when >2/3 stake is active and AI quorum is met.
         active_stake = round(sum(float(v["stake"]) for v in active), 2)
-        healthy = total_stake > 0 and active_stake / total_stake >= 2 / 3 and avg_ai >= 80
+        avg_perf = round(sum(v["performance"] for v in vals) / len(vals), 2) if vals else 0.0
+        avg_uptime = round(sum(float(v["uptime"]) for v in vals) / len(vals), 3) if vals else 0.0
+
+        if pchain.subnet_id():
+            network = pchain.subnet_id()
+        elif source == "live-pchain":
+            network = "Avalanche Fuji · Primary Network"
+        else:
+            network = "veriflow-ai-subnet (local registry)"
+
         return {
-            "subnet_id": pchain.subnet_id() or "veriflow-ai-subnet-fuji",
+            "subnet_id": network,
             "chain": "P-Chain",
             "source": source,
             "validators": vals,
@@ -378,10 +394,14 @@ class MultiAgentVeriFlowEngine:
             "active_count": len(active),
             "total_stake_avax": total_stake,
             "active_stake_avax": active_stake,
-            "avg_ai_score": avg_ai,
+            "avg_performance": avg_perf,
+            "avg_ai_score": avg_perf,  # legacy key, same value
             "avg_uptime": avg_uptime,
-            "consensus": "Healthy" if healthy else "Degraded",
-            "quorum_threshold": "67% stake + AI score ≥ 80",
+            # For a live network read, consensus is Avalanche's own (the network is
+            # producing). The local registry uses a 2/3-active-stake heuristic.
+            "consensus": "Live" if source == "live-pchain"
+            else ("Healthy" if total_stake > 0 and active_stake / total_stake >= 2 / 3 else "Degraded"),
+            "quorum_threshold": "performance = 85% uptime + 15% stake weight",
         }
 
 

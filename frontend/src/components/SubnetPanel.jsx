@@ -70,7 +70,7 @@ export default function SubnetPanel({ user, onRequireAuth }) {
         {[
           { label: 'Validators', value: `${data.active_count}/${data.validator_count}` },
           { label: 'Total Stake', value: avax(data.total_stake_avax) },
-          { label: 'Avg AI Score', value: data.avg_ai_score },
+          { label: 'Avg Performance', value: data.avg_performance ?? data.avg_ai_score },
           { label: 'Avg Uptime', value: `${data.avg_uptime}%` },
         ].map((t) => (
           <div key={t.label} className="rounded-lg border border-white/10 bg-black/40 p-4">
@@ -94,7 +94,7 @@ export default function SubnetPanel({ user, onRequireAuth }) {
               <th className="px-4 py-2.5 font-medium">Node</th>
               <th className="px-4 py-2.5 font-medium">Operator</th>
               <th className="px-4 py-2.5 font-medium text-right">Stake</th>
-              <th className="px-4 py-2.5 font-medium text-right">AI Score</th>
+              <th className="px-4 py-2.5 font-medium text-right">Performance</th>
               <th className="px-4 py-2.5 font-medium text-right">Uptime</th>
               <th className="px-4 py-2.5 font-medium text-right">Status</th>
             </tr>
@@ -108,7 +108,7 @@ export default function SubnetPanel({ user, onRequireAuth }) {
                 </td>
                 <td className="px-4 py-2.5 text-zinc-400 text-[13px]">{v.operator || '—'}</td>
                 <td className="px-4 py-2.5 text-right text-white tabular-nums">{avax(v.stake)}</td>
-                <td className="px-4 py-2.5 text-right text-emerald-300 tabular-nums">{v.ai_score}</td>
+                <td className="px-4 py-2.5 text-right text-emerald-300 tabular-nums">{v.performance ?? v.ai_score}</td>
                 <td className="px-4 py-2.5 text-right text-zinc-300 tabular-nums">{v.uptime}%</td>
                 <td className="px-4 py-2.5 text-right">
                   <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
@@ -121,13 +121,25 @@ export default function SubnetPanel({ user, onRequireAuth }) {
         </table>
       </div>
 
+      <p className="text-[11px] text-zinc-500 mb-6">
+        {data.source === 'live-pchain'
+          ? 'Validator set, stake, uptime and status are read live from the Avalanche Fuji P-Chain. Performance = 85% uptime + 15% stake weight (both on-chain).'
+          : 'Showing the local registry (no P-Chain RPC configured). Performance = 85% uptime + 15% stake weight.'}
+      </p>
+
       {/* Register a validator */}
       <div className="rounded-lg border border-white/10 bg-black/40 p-5">
         <div className="flex items-center gap-2 mb-3">
           <Plus size={16} className="text-zinc-400" />
-          <h4 className="text-sm font-medium text-white m-0">Register an AI validator node</h4>
+          <h4 className="text-sm font-medium text-white m-0">Register a validator node</h4>
         </div>
-        {!me ? (
+        {data.source === 'live-pchain' ? (
+          <p className="text-[13px] leading-relaxed text-zinc-400">
+            These validators are read live from Avalanche Fuji. Joining the real validator set isn't done from a web
+            form — it requires running an Avalanche node and submitting a P-Chain <code className="text-zinc-300">addValidator</code> staking
+            transaction. This panel reflects the live network.
+          </p>
+        ) : !me ? (
           <button
             onClick={onRequireAuth}
             className="flex items-center gap-2 text-sm bg-white text-black font-semibold px-4 py-2 rounded-md hover:bg-zinc-200 transition-colors"

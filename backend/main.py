@@ -740,8 +740,9 @@ def add_validator(req: AddValidatorRequest, user: CurrentUser) -> dict:
     import secrets as _s
 
     node_id = "NodeID-VF" + _s.token_hex(6)
-    ai_score = round(80 + (req.stake % 20), 2)  # deterministic demo AI score
-    vid = engine.db.add_validator(node_id, req.name, user["email"], req.stake, ai_score)
+    # Performance is derived from real uptime + stake in subnet_status, so no
+    # score is fabricated here; store 0 as the legacy placeholder.
+    vid = engine.db.add_validator(node_id, req.name, user["email"], req.stake, 0.0)
     if vid is None:
         raise HTTPException(status_code=409, detail={"error": "NODE_EXISTS"})
     engine.db.add_notification(
