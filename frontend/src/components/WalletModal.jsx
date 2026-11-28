@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check, ArrowUpRight, Loader2, LogOut, Wallet, Search, Globe, ShieldCheck, RefreshCw } from 'lucide-react';
 import { requestAccounts, authenticate } from '../lib/walletAuth';
+import { getWalletConnectProvider, isWalletConnectConfigured } from '../lib/walletconnect';
 
 // Avalanche Fuji Testnet (chain id 43113 = 0xa869)
 const FUJI = {
@@ -36,7 +37,7 @@ const WALLETS = [
   { id: 'metamask', name: 'MetaMask', featured: true, color: '#F6851B', letter: 'M', logo: L('metamask'), url: 'https://metamask.io/', rdns: ['io.metamask', 'io.metamask.flask'], legacy: () => legacy(() => pick('isMetaMask')) },
   { id: 'trust', name: 'Trust Wallet', featured: true, color: '#3375BB', letter: 'T', logo: L('trust'), url: 'https://trustwallet.com/', rdns: ['com.trustwallet.app'], legacy: () => legacy(() => window.trustwallet || pick('isTrust')) },
   { id: 'bitget', name: 'Bitget Wallet', featured: true, color: '#00E4C0', letter: 'B', logo: L('bitget'), url: 'https://web3.bitget.com/', rdns: ['com.bitget.web3'], legacy: () => legacy(() => window.bitkeep?.ethereum || window.bitgetWallet) },
-  { id: 'walletconnect', name: 'WalletConnect', featured: true, color: '#3B99FC', letter: 'W', logo: L('walletconnect'), url: 'https://walletconnect.network/', wc: true, soon: true, rdns: [], legacy: () => null },
+  { id: 'walletconnect', name: 'WalletConnect', featured: true, color: '#3B99FC', letter: 'W', logo: L('walletconnect'), url: 'https://walletconnect.network/', wc: true, rdns: [], legacy: () => null },
 
   { id: 'injected', name: 'Browser Wallet', color: '#71717A', letter: 'B', globe: true, rdns: [], legacy: () => legacy(() => window.ethereum) },
   { id: 'coinbase', name: 'Coinbase Wallet', color: '#0052FF', letter: 'C', logo: L('coinbase'), url: 'https://www.coinbase.com/wallet', rdns: ['com.coinbase.wallet'], legacy: () => legacy(() => window.coinbaseWalletExtension || pick('isCoinbaseWallet')) },
@@ -158,12 +159,6 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
     let phase = 'init';
     let provider = null;
     try {
-      // Not-yet-supported wallets (e.g. WalletConnect, which needs a relay +
-      // project id) are marked `soon` — don't fake a connection.
-      if (w.soon) {
-        setError(`${w.name} is coming soon. For now, connect with MetaMask, Trust, Coinbase or Core.`);
-        return;
-      }
       const hit = found(w);
       // A named wallet must use ITS OWN provider. Only the generic "Browser
       // Wallet" (injected) may use the ambient window.ethereum — otherwise
@@ -173,32 +168,29 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
       if (!provider && w.id === 'injected' && typeof window !== 'undefined') {
         provider = window.ethereum || null;
       }
-      // No injected provider for this wallet.
-      if (!provider) {
-        // On a phone there's no extension — deep-link into the wallet app's
-        // in-app browser, where the wallet IS injected and connecting works.
-        // The universal links below open the app if installed, or fall back to
-        // the App Store / Play Store to install it.
-        if (isMobile() && !hasInjected()) {
-          const link = mobileDeepLink(w.id);
-          if (link) {
-            setStep(`Opening ${w.name}…`);
-            window.location.href = link;
-            return;
+
+      // Use WalletConnect when: the WalletConnect tile was tapped, OR we're on a
+      // phone with no injected wallet (the only way Core mobile connects, and it
+      // works for every other wallet too — the WC modal deep-links into the app).
+      const useWC = !provider && (w.wc || (isMobile() && !hasInjected()));
+      if (useWC) {
+        if (!isWalletConnectConfigured()) {
+          // No WC project id → fall back to opening the app directly.
+          if (isMobile() && !hasInjected()) {
+            const link = mobileDeepLink(w.id);
+            if (link) { setStep(`Opening ${w.name}…`); window.location.href = link; return; }
+            if (w.url) { setStep(`Opening ${w.name}…`); window.location.href = w.url; return; }
           }
-          // No universal link — send them to get the app (its site routes to
-          // the right store), then they open this page in the app's browser.
-          if (w.url) {
-            setStep(`Opening ${w.name}…`);
-            window.location.href = w.url;
-            return;
-          }
-          setError(
-            `On your phone, open the ${w.name} app → its built-in Browser → go to this page's URL, then tap Connect Wallet there.`,
-          );
+          setError('WalletConnect isn’t configured yet. On a phone, open the page inside your wallet app’s browser.');
           return;
         }
-        // Desktop with no extension.
+        setStep('Opening WalletConnect — pick your wallet and approve…');
+        phase = 'walletconnect';
+        provider = await getWalletConnectProvider(); // opens the WC modal / deep-links the app
+      }
+
+      // Desktop with no extension and not WalletConnect.
+      if (!provider) {
         setError(`${w.name} isn’t detected. Install its browser extension, then refresh this page.`);
         return;
       }
@@ -277,6 +269,8 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
           <span className="flex items-center gap-1 text-[11px] text-emerald-400"><Check size={13} /> Detected</span>
         ) : isMobile() ? (
           <span className="flex items-center gap-0.5 text-[11px] text-zinc-500">Open app <ArrowUpRight size={12} /></span>
+        ) : w.wc ? (
+          <span className="text-[11px] text-zinc-500">Scan / app</span>
         ) : w.url ? (
           <a href={w.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="flex items-center gap-0.5 text-[11px] text-zinc-500 hover:text-white">
             Install <ArrowUpRight size={12} />

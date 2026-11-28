@@ -156,4 +156,11 @@ export async function revoke(provider) {
   } catch {
     /* unsupported or already revoked — ignore */
   }
+  // WalletConnect providers expose disconnect() — end the session so the next
+  // connect starts a fresh pairing.
+  try {
+    await provider.disconnect?.();
+  } catch {
+    /* ignore */
+  }
 }
