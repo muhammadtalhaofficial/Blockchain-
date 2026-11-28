@@ -5,6 +5,7 @@ import { motion, useScroll, useTransform } from 'framer-motion';
 import {
   Fingerprint, Boxes, EyeOff, Lock, ArrowDown,
   Cpu, Link2, Layers, ArrowUpRight, Compass,
+  Percent, Coins, Repeat,
 } from 'lucide-react';
 
 import Navbar from '../components/Navbar';
@@ -318,6 +319,61 @@ export default function Home() {
             body="ZK-SNARK proofs mask corporate tax IDs, supplier margins, and client names before transaction hashes ever reach the public C-Chain ledger."
           />
         </div>
+      </Section>
+
+      {/* ───────────────────────── REVENUE MODEL ───────────────────────── */}
+      <Section id="revenue">
+        <SectionHeader
+          eyebrow="Revenue Model"
+          title="How VeriFlow earns a thin slice, aligned with your success."
+        />
+        <p className="-mt-6 mb-10 text-base text-zinc-400 max-w-2xl leading-relaxed">
+          VeriFlow takes a small, transparent fee at each step of the lifecycle. We only earn when capital actually
+          moves, so our incentives stay aligned with businesses raising liquidity and investors funding it.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {[
+            {
+              icon: <Percent size={22} strokeWidth={1.5} />,
+              pct: '1%',
+              title: 'Origination fee',
+              body: 'A one-time fee on the invoice value when it is financed, charged to the business raising capital and deducted at funding.',
+            },
+            {
+              icon: <Coins size={22} strokeWidth={1.5} />,
+              pct: '0.5%',
+              title: 'Yield spread',
+              body: 'A thin slice of the interest paid at repayment. The rest flows straight to the liquidity providers who funded the vault.',
+            },
+            {
+              icon: <Repeat size={22} strokeWidth={1.5} />,
+              pct: '0.5%',
+              title: 'Marketplace fee',
+              body: 'A small fee on each secondary-market trade of invoice tokens, collected on-chain by the marketplace contract.',
+            },
+          ].map((r) => (
+            <motion.div
+              key={r.title}
+              initial={{ opacity: 0, y: 30 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-60px' }}
+              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+              className="glass-mono glass-mono-hover rounded-2xl p-6"
+            >
+              <div className="flex items-center justify-between mb-5">
+                <div className="w-11 h-11 rounded-lg border border-white/10 bg-white/5 flex items-center justify-center text-white">
+                  {r.icon}
+                </div>
+                <span className="font-mono text-3xl font-semibold tracking-tight text-white tabular-nums">{r.pct}</span>
+              </div>
+              <h3 className="text-lg font-semibold tracking-tight text-white mb-2">{r.title}</h3>
+              <p className="text-sm text-zinc-400 leading-relaxed">{r.body}</p>
+            </motion.div>
+          ))}
+        </div>
+        <p className="mt-6 text-[12px] text-zinc-600">
+          Illustrative rates. Fees are configurable per market and shown to both sides before any transaction is signed.
+        </p>
       </Section>
 
       {/* ─────────────── AVALANCHE MULTI-CHAIN ARCHITECTURE ─────────────── */}
