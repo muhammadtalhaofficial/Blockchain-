@@ -6,7 +6,7 @@
  * the "Register on C-Chain" button send a real transaction.
  */
 import { ethers } from 'ethers';
-import { FUJI_CHAIN_ID, FUJI_CHAIN_HEX, txUrl } from './vault';
+import { FUJI_CHAIN_ID, FUJI_CHAIN_HEX, RPC_URL, txUrl } from './vault';
 import { getActiveProvider, hasActiveProvider } from './activeProvider';
 
 export const REGISTRY_ADDRESS = process.env.NEXT_PUBLIC_REGISTRY_ADDRESS || '';
@@ -86,6 +86,10 @@ export async function registerInvoice({ invoiceHash, taxId, amount, dueDays, gra
     throw new Error(friendlyEvmError(e));
   }
   const registry = new ethers.Contract(REGISTRY_ADDRESS, REGISTRY_ABI, signer);
+  // Reads/simulation go through the PUBLIC Fuji RPC, not the wallet — some
+  // wallets (Core especially) return malformed eth_call responses that ethers
+  // can't parse ("could not coalesce error"). The wallet is used only to SEND.
+  const roRegistry = new ethers.Contract(REGISTRY_ADDRESS, REGISTRY_ABI, new ethers.JsonRpcProvider(RPC_URL));
 
   const hash32 = invoiceHash?.startsWith('0x') ? invoiceHash : `0x${invoiceHash}`;
   const amt = Math.round(Number(amount) || 0);
@@ -93,10 +97,11 @@ export async function registerInvoice({ invoiceHash, taxId, amount, dueDays, gra
   const taxIdHash = ethers.keccak256(ethers.toUtf8Bytes(taxId || 'anonymous'));
   const dueDate = Math.floor(Date.now() / 1000) + (Number(dueDays) || 30) * 86400;
   const score = GRADE_TO_SCORE[grade] || 1;
+  const args = [hash32, taxIdHash, BigInt(amt), BigInt(dueDate), score];
 
   // Already on-chain? Surface it plainly instead of letting the contract revert.
   try {
-    if (await registry.isInvoiceRegistered(hash32)) {
+    if (await roRegistry.isInvoiceRegistered(hash32)) {
       throw new Error('This invoice is already registered on-chain — it’s a duplicate.');
     }
   } catch (e) {
@@ -104,15 +109,17 @@ export async function registerInvoice({ invoiceHash, taxId, amount, dueDays, gra
     // read failed for another reason — continue; the send will report it.
   }
 
-  // Dry-run first so a revert gives a clean reason, not "could not coalesce error".
+  // Dry-run over the public RPC so a revert gives a clean reason.
   try {
-    await registry.registerInvoice.staticCall(hash32, taxIdHash, BigInt(amt), BigInt(dueDate), score);
+    await roRegistry.registerInvoice.staticCall(...args, { from: await signer.getAddress() });
   } catch (e) {
     throw new Error(friendlyEvmError(e));
   }
 
+  // Send with an explicit gas limit so ethers doesn't ask the wallet to estimate
+  // gas (another source of "could not coalesce error" with some wallets).
   try {
-    const tx = await registry.registerInvoice(hash32, taxIdHash, BigInt(amt), BigInt(dueDate), score);
+    const tx = await registry.registerInvoice(...args, { gasLimit: 400000n });
     const receipt = await tx.wait();
     return receipt?.hash || tx.hash;
   } catch (e) {

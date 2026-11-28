@@ -104,25 +104,29 @@ export async function readPool(userAddress) {
   };
 }
 
+// Explicit gas limit so ethers doesn't ask the wallet to estimate gas — some
+// wallets (Core) fail that step with "could not coalesce error".
+const GAS = { gasLimit: 400000n };
+
 /** Deposit liquidity (AVAX). Returns the transaction hash. */
 export async function depositLiquidity(amount) {
   if (!isVaultConfigured()) throw new Error('Vault address not configured');
   const c = await ensureFujiAnd();
-  return sent(await c.depositLiquidity({ value: ethers.parseEther(String(amount)) }));
+  return sent(await c.depositLiquidity({ value: ethers.parseEther(String(amount)), ...GAS }));
 }
 
 /** Withdraw previously-deposited liquidity (AVAX). Returns the transaction hash. */
 export async function withdrawLiquidity(amount) {
   if (!isVaultConfigured()) throw new Error('Vault address not configured');
   const c = await ensureFujiAnd();
-  return sent(await c.withdrawLiquidity(ethers.parseEther(String(amount))));
+  return sent(await c.withdrawLiquidity(ethers.parseEther(String(amount)), GAS));
 }
 
 /** Claim accrued yield to the connected wallet (real on-chain payout). */
 export async function claimYield() {
   if (!isVaultConfigured()) throw new Error('Vault address not configured');
   const c = await ensureFujiAnd();
-  return sent(await c.claimYield());
+  return sent(await c.claimYield(GAS));
 }
 
 /**
