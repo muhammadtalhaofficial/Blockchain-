@@ -55,6 +55,35 @@ const WALLETS = [
   { id: 'argent', name: 'Argent', color: '#FF875B', letter: 'A', logo: L('argent'), url: 'https://www.argent.xyz/', rdns: ['xyz.argent'], legacy: () => null },
 ];
 
+// ── Mobile wallet handling ──────────────────────────────────────────────────
+// Phones have no browser extension. The standard flow is to deep-link into the
+// wallet app's built-in browser, where the wallet IS injected — then the normal
+// connect works and the connected state shows on the page (inside that browser).
+const isMobile = () =>
+  typeof navigator !== 'undefined' && /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
+
+const hasInjected = () => typeof window !== 'undefined' && !!window.ethereum;
+
+// Deep link that opens THIS page inside the given wallet app's in-app browser.
+// Returns null for wallets without a reliable link (we show instructions instead).
+function mobileDeepLink(walletId) {
+  if (typeof window === 'undefined') return null;
+  const host = window.location.host + window.location.pathname.replace(/\/$/, '');
+  const full = encodeURIComponent(window.location.href);
+  switch (walletId) {
+    case 'metamask':
+      return `https://metamask.app.link/dapp/${host}`;
+    case 'coinbase':
+      return `https://go.cb-w.com/dapp?cb_url=${full}`;
+    case 'trust':
+      return `https://link.trustwallet.com/open_url?coin_id=60&url=${full}`;
+    case 'rainbow':
+      return `https://rnbwapp.com/dapp?url=${full}`;
+    default:
+      return null; // Core, Bitget, etc. — open the page in the app's browser manually
+  }
+}
+
 async function ensureFuji(provider) {
   try {
     await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: FUJI.chainId }] });
@@ -144,8 +173,23 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
       if (!provider && w.id === 'injected' && typeof window !== 'undefined') {
         provider = window.ethereum || null;
       }
-      // No real provider → do NOT fake a demo connection. Tell the user to install it.
+      // No injected provider for this wallet.
       if (!provider) {
+        // On a phone there's no extension — deep-link into the wallet app's
+        // in-app browser, where the wallet IS injected and connecting works.
+        if (isMobile() && !hasInjected()) {
+          const link = mobileDeepLink(w.id);
+          if (link) {
+            setStep(`Opening ${w.name}…`);
+            window.location.href = link;
+            return;
+          }
+          setError(
+            `On your phone, open the ${w.name} app → its built-in Browser → go to this page's URL, then tap Connect Wallet there.`,
+          );
+          return;
+        }
+        // Desktop with no extension.
         setError(`${w.name} isn’t detected. Install its browser extension, then refresh this page.`);
         return;
       }
@@ -222,6 +266,8 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
           <span className="flex items-center gap-1 text-[11px] text-emerald-400"><Check size={13} /> Detected</span>
         ) : w.wc ? (
           <span className="text-[11px] text-zinc-500">QR</span>
+        ) : isMobile() ? (
+          <span className="flex items-center gap-0.5 text-[11px] text-zinc-500">Open app <ArrowUpRight size={12} /></span>
         ) : w.url ? (
           <a href={w.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="flex items-center gap-0.5 text-[11px] text-zinc-500 hover:text-white">
             Install <ArrowUpRight size={12} />
@@ -337,9 +383,9 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
                 <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-relaxed text-zinc-600">
                   <ShieldCheck size={13} className="mt-0.5 shrink-0 text-zinc-500" />
                   <span>
-                    Connecting approves the site in your wallet (re-asked every time you reconnect) and requests a one-time
-                    signature to prove you control the account — it costs no gas. Only installed browser-extension wallets can
-                    connect; there is no demo mode.
+                    Connecting approves the site in your wallet and requests a one-time signature to prove you control the
+                    account — it costs no gas. <span className="text-zinc-500">On a phone, tapping a wallet opens its app; approve
+                    there and finish connecting inside the wallet's built-in browser.</span>
                   </span>
                 </p>
               </>
