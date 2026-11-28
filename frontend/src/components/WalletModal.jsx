@@ -36,7 +36,7 @@ const WALLETS = [
   { id: 'metamask', name: 'MetaMask', featured: true, color: '#F6851B', letter: 'M', logo: L('metamask'), url: 'https://metamask.io/', rdns: ['io.metamask', 'io.metamask.flask'], legacy: () => legacy(() => pick('isMetaMask')) },
   { id: 'trust', name: 'Trust Wallet', featured: true, color: '#3375BB', letter: 'T', logo: L('trust'), url: 'https://trustwallet.com/', rdns: ['com.trustwallet.app'], legacy: () => legacy(() => window.trustwallet || pick('isTrust')) },
   { id: 'bitget', name: 'Bitget Wallet', featured: true, color: '#00E4C0', letter: 'B', logo: L('bitget'), url: 'https://web3.bitget.com/', rdns: ['com.bitget.web3'], legacy: () => legacy(() => window.bitkeep?.ethereum || window.bitgetWallet) },
-  { id: 'walletconnect', name: 'WalletConnect', featured: true, color: '#3B99FC', letter: 'W', logo: L('walletconnect'), url: 'https://walletconnect.network/', wc: true, rdns: [], legacy: () => null },
+  { id: 'walletconnect', name: 'WalletConnect', featured: true, color: '#3B99FC', letter: 'W', logo: L('walletconnect'), url: 'https://walletconnect.network/', wc: true, soon: true, rdns: [], legacy: () => null },
 
   { id: 'injected', name: 'Browser Wallet', color: '#71717A', letter: 'B', globe: true, rdns: [], legacy: () => legacy(() => window.ethereum) },
   { id: 'coinbase', name: 'Coinbase Wallet', color: '#0052FF', letter: 'C', logo: L('coinbase'), url: 'https://www.coinbase.com/wallet', rdns: ['com.coinbase.wallet'], legacy: () => legacy(() => window.coinbaseWalletExtension || pick('isCoinbaseWallet')) },
@@ -158,10 +158,10 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
     let phase = 'init';
     let provider = null;
     try {
-      // WalletConnect needs a real relay integration (project id + SDK) that
-      // isn't wired here — we don't fake it. Point the user at an extension.
-      if (w.wc) {
-        setError('WalletConnect isn’t available here yet. Connect with a browser-extension wallet like Core or MetaMask.');
+      // Not-yet-supported wallets (e.g. WalletConnect, which needs a relay +
+      // project id) are marked `soon` — don't fake a connection.
+      if (w.soon) {
+        setError(`${w.name} is coming soon. For now, connect with MetaMask, Trust, Coinbase or Core.`);
         return;
       }
       const hit = found(w);
@@ -177,11 +177,20 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
       if (!provider) {
         // On a phone there's no extension — deep-link into the wallet app's
         // in-app browser, where the wallet IS injected and connecting works.
+        // The universal links below open the app if installed, or fall back to
+        // the App Store / Play Store to install it.
         if (isMobile() && !hasInjected()) {
           const link = mobileDeepLink(w.id);
           if (link) {
             setStep(`Opening ${w.name}…`);
             window.location.href = link;
+            return;
+          }
+          // No universal link — send them to get the app (its site routes to
+          // the right store), then they open this page in the app's browser.
+          if (w.url) {
+            setStep(`Opening ${w.name}…`);
+            window.location.href = w.url;
             return;
           }
           setError(
@@ -262,10 +271,10 @@ export default function WalletModal({ isOpen, onClose, onConnected, onDisconnect
         <span className="flex-1 text-sm font-medium text-white">{w.name}</span>
         {busy ? (
           <Loader2 size={15} className="animate-spin text-zinc-400" />
+        ) : w.soon ? (
+          <span className="text-[10px] font-medium uppercase tracking-wide text-amber-300/80 border border-amber-400/25 bg-amber-400/5 rounded px-1.5 py-0.5">Available soon</span>
         ) : det ? (
           <span className="flex items-center gap-1 text-[11px] text-emerald-400"><Check size={13} /> Detected</span>
-        ) : w.wc ? (
-          <span className="text-[11px] text-zinc-500">QR</span>
         ) : isMobile() ? (
           <span className="flex items-center gap-0.5 text-[11px] text-zinc-500">Open app <ArrowUpRight size={12} /></span>
         ) : w.url ? (
