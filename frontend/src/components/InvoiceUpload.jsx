@@ -4,14 +4,15 @@ import { registerInvoice, canRegister, txUrl } from '../lib/registry';
 import { api } from '../lib/api';
 
 export default function InvoiceUpload({ onRegisterSuccess, walletAddress, onRequireWallet, onVerified }) {
-  const [taxId, setTaxId] = useState('US998877');
-  const [invoiceNumber, setInvoiceNumber] = useState('INV-2026-089');
-  const [amount, setAmount] = useState('50000');
-  const [clientName, setClientName] = useState('Apex Global Logistics');
+  const [taxId, setTaxId] = useState('');
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [amount, setAmount] = useState('');
+  const [clientName, setClientName] = useState('');
   const [dueDays, setDueDays] = useState('30');
   const [loading, setLoading] = useState(false);
   const [scanResult, setScanResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
+  const [duplicate, setDuplicate] = useState(false);
 
   // OCR upload state.
   const [ocrBusy, setOcrBusy] = useState(false);
@@ -28,15 +29,24 @@ export default function InvoiceUpload({ onRegisterSuccess, walletAddress, onRequ
     if (!file) return;
     setOcrBusy(true);
     setOcrNote(null);
+    setScanResult(null);
+    setErrorMsg(null);
+    setDuplicate(false);
+    setRegStatus('idle');
+    setRegTx(null);
+    setRegError(null);
+    setTaxId('');
+    setInvoiceNumber('');
+    setAmount('');
+    setClientName('');
     try {
       const res = await api.ocr(file);
       const f = res.fields || {};
-      if (f.tax_id) setTaxId(f.tax_id);
-      if (f.invoice_number) setInvoiceNumber(f.invoice_number);
-      if (f.amount) setAmount(String(f.amount));
-      if (f.client_name) setClientName(f.client_name);
-      const got = Object.keys(f).length;
-      setOcrNote(got ? `OCR parsed ${got} field${got > 1 ? 's' : ''} from ${file.name}.` : res.message);
+      setTaxId(f.tax_id || '');
+      setInvoiceNumber(f.invoice_number || '');
+      setAmount(f.amount != null ? String(f.amount) : '');
+      setClientName(f.client_name || '');
+      setOcrNote(res.message || `Loaded ${file.name}.`);
     } catch (err) {
       setOcrNote(`Could not read ${file.name}: ${err.message}`);
     } finally {
@@ -85,6 +95,7 @@ export default function InvoiceUpload({ onRegisterSuccess, walletAddress, onRequ
     setRegStatus('idle');
     setRegTx(null);
     setRegError(null);
+    setDuplicate(false);
 
     try {
       const data = await api.verifyInvoice({
@@ -98,6 +109,7 @@ export default function InvoiceUpload({ onRegisterSuccess, walletAddress, onRequ
       onVerified?.();
     } catch (err) {
       const msg = err.message || '';
+      setDuplicate(err.code === 'DUPLICATE_FINANCING_DETECTED');
       setErrorMsg(msg || 'Fraud Alert: this invoice could not be verified. Please try again.');
     } finally {
       setLoading(false);
@@ -127,19 +139,19 @@ export default function InvoiceUpload({ onRegisterSuccess, walletAddress, onRequ
       <form onSubmit={handleScanAndVerify} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className={label}>Company Tax ID</label>
-          <input value={taxId} onChange={(e) => setTaxId(e.target.value)} required className={field} />
+          <input value={taxId} onChange={(e) => setTaxId(e.target.value)} placeholder="Enter company tax ID" required className={field} />
         </div>
         <div>
           <label className={label}>Invoice Number</label>
-          <input value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} required className={field} />
+          <input value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} placeholder="Enter invoice number" required className={field} />
         </div>
         <div>
           <label className={label}>Invoice Amount (AVAX)</label>
-          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required className={field} />
+          <input type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" required className={field} />
         </div>
         <div>
           <label className={label}>Client Company Name</label>
-          <input value={clientName} onChange={(e) => setClientName(e.target.value)} required className={field} />
+          <input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Enter client company name" required className={field} />
         </div>
         <div>
           <label className={label}>Payment Terms (Due Days)</label>
@@ -148,7 +160,7 @@ export default function InvoiceUpload({ onRegisterSuccess, walletAddress, onRequ
         <div className="flex items-end">
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || ocrBusy}
             className="w-full flex items-center justify-center gap-2 bg-white text-black font-semibold text-sm px-4 py-2.5 rounded-md hover:bg-zinc-200 disabled:opacity-60 transition-colors"
           >
             {loading ? (
@@ -164,7 +176,7 @@ export default function InvoiceUpload({ onRegisterSuccess, walletAddress, onRequ
         <div className="mt-5 flex items-start gap-3 rounded-lg border border-white/20 bg-white/5 p-4">
           <AlertTriangle size={22} className="text-white shrink-0 mt-0.5" />
           <div>
-            <strong className="text-white text-sm">Duplicate Financing Rejected</strong>
+            <strong className="text-white text-sm">{duplicate ? 'Duplicate Financing Rejected' : 'Invoice Verification Failed'}</strong>
             <p className="m-0 mt-1 text-[13px] text-zinc-400">{errorMsg}</p>
           </div>
         </div>
